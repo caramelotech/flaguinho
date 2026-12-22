@@ -24,12 +24,8 @@ func init() {
 	// criá-los (e falhar caso o caminho seja um diretório) quando o backend
 	// for MongoDB.
 	if env.Get().RepositoryType == "jsonfile" {
-		for i := range env.FilesPaths {
-			if _, err := os.ReadFile(env.FilesPaths[i]); err != nil {
-				if _, err := os.Create(env.FilesPaths[i]); err != nil {
-					log.Fatal(err)
-				}
-			}
+		if err := env.PrepareDataFiles(env.FilesPaths); err != nil {
+			log.Fatal(err)
 		}
 	}
 }

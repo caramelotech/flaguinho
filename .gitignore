@@ -1,4 +1,8 @@
+/data/
 featureflags.json
+contenthub.json
+users.json
+audit_log.json
 client.http
 .idea
 .vscode
