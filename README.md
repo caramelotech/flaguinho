@@ -21,6 +21,19 @@ docker-compose up -d
 
 O servidor sobe com MongoDB em `http://localhost:3000`. O painel fica em `/dashboard` (login local: `admin@example.com`, senha `admin`).
 
+Para rodar sem clonar o projeto nem subir o MongoDB, use a [imagem do Docker Hub](https://hub.docker.com/r/caramelotech/flaguinho):
+
+```sh
+docker run -d --name flaguinho -p 3000:3000 \
+  -e SECRET_KEY=secret \
+  -e SERVICE_CLIENT_AT=service \
+  -e SDK_CLIENT_AT=sdk \
+  -v flaguinho_data:/app/data \
+  caramelotech/flaguinho:latest
+```
+
+Os dados ficam no volume `flaguinho_data`. Para entrar no painel, defina também `ADMIN_USERS`. Em produção, fixe a tag do commit em vez de `latest`.
+
 Sem Docker, use `make run`: os dados ficam em arquivos JSON na pasta `data/`.
 
 **2. Crie uma flag** no project `checkout`
