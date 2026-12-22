@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -546,5 +548,45 @@ func TestContenthubSDK_Token(t *testing.T) {
 	_, err := NewContenthubSDK(server.URL).getAllContents(context.Background())
 	if err == nil || !strings.Contains(err.Error(), "401") {
 		t.Errorf("without token: error = %v, want it to mention status 401", err)
+	}
+}
+
+func TestContenthubSDK_ListennerRecoversAndServesConcurrently(t *testing.T) {
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if calls.Add(1) == 1 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.Write([]byte(`[{"key":"banner","balancer_strategy":[{"weight":50,"response":"a"},{"weight":50,"response":"b"}]}]`))
+	}))
+	defer server.Close()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	sdk := NewContenthubSDK(server.URL).WithEventualConsistency(time.Millisecond)
+	done := make(chan error, 1)
+	go func() {
+		_, err := sdk.Listenner(ctx)
+		done <- err
+	}()
+
+	// Reads run while the refresh replaces the cache: the race detector checks both.
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			for calls.Load() < 5 {
+				sdk.Content("banner")
+				time.Sleep(time.Millisecond)
+			}
+		})
+	}
+	wg.Wait()
+
+	if _, err := sdk.Content("banner").Err(); err != nil {
+		t.Errorf("Content() after recovery: %v", err)
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Errorf("Listenner() = %v, want nil after cancel", err)
 	}
 }

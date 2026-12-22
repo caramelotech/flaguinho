@@ -6,7 +6,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sync"
 	"time"
+
+	"github.com/caramelotech/flaguinho/sdk/internal/poll"
 )
 
 type ContenthubSDK struct {
@@ -16,12 +19,21 @@ type ContenthubSDK struct {
 	ffDefault Value
 
 	sleeper time.Duration
-	db      map[string]Content
+
+	// mu protege db e os contadores do balanceador, que mudam a cada leitura.
+	mu sync.Mutex
+	db map[string]Content
 }
 
 func NewContenthubSDK(hostFF string) *ContenthubSDK {
-	sdk := &ContenthubSDK{client: &http.Client{}, host: hostFF, sleeper: time.Second * 60}
+	sdk := &ContenthubSDK{client: &http.Client{Timeout: poll.RequestTimeout}, host: hostFF, sleeper: time.Second * 60}
 	return sdk
+}
+
+func (c *ContenthubSDK) storeContents(contents map[string]Content) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.db = contents
 }
 
 func (c *ContenthubSDK) WithEventualConsistency(time time.Duration) *ContenthubSDK {
@@ -39,20 +51,20 @@ func (c *ContenthubSDK) WithToken(token string) *ContenthubSDK {
 // Listenner carrega os conteúdos na inicialização e mantém o cache em memória
 // atualizado via polling periódico (WithEventualConsistency define o intervalo).
 // A chamada bloqueia até o contexto ser cancelado, então normalmente é executada
-// em uma goroutine.
+// em uma goroutine. Se o servidor estiver fora do ar na inicialização, a carga é
+// repetida com backoff; erros do cliente (ex.: token inválido) retornam imediatamente.
+//
+// O cache tem consistência eventual: para o valor mais recente, consulte
+// GET /contenthub/sdk/{key} no servidor.
 func (c *ContenthubSDK) Listenner(ctx context.Context) (*ContenthubSDK, error) {
-	contents, err := c.getAllContents(ctx)
+	err := poll.Retry(ctx, func() error {
+		contents, err := c.getAllContents(ctx)
+		if err == nil {
+			c.storeContents(contents)
+		}
+		return err
+	})
 	if err != nil {
-		return nil, err
-	}
-
-	c.db = contents
-
-	// Verificar se o servidor está acessível antes de iniciar o polling.
-	clientWithTimeout := &http.Client{Timeout: 5 * time.Second}
-	if _, err := clientWithTimeout.Get(c.host); err != nil {
-		fmt.Println("❌ Servidor não está rodando!")
-		fmt.Println("💡 Inicie o servidor primeiro: go run ./cmd")
 		return nil, err
 	}
 
@@ -84,6 +96,9 @@ func (fr Result) DecodeJson(value any) error {
 }
 
 func (c *ContenthubSDK) Content(key string, sessionID ...string) Result {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
 	content, ok := c.db[key]
 
 	if !ok {
@@ -118,7 +133,7 @@ func (c *ContenthubSDK) getAllContents(ctx context.Context) (map[string]Content,
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("unexpected status %s on get %s", resp.Status, req.URL.Path)
+		return nil, &poll.StatusError{Code: resp.StatusCode, Path: req.URL.Path}
 	}
 
 	body, err := io.ReadAll(resp.Body)
@@ -143,7 +158,7 @@ func (c *ContenthubSDK) refresh(ctx context.Context) {
 	ticker := time.NewTicker(c.sleeper)
 	defer ticker.Stop()
 
-	fmt.Println("🔄 Refresh iniciado - atualizando contents a cada 60 segundos")
+	fmt.Printf("🔄 Refresh iniciado - atualizando contents a cada %v\n", c.sleeper)
 
 	for {
 		select {
@@ -157,7 +172,7 @@ func (c *ContenthubSDK) refresh(ctx context.Context) {
 				continue
 			}
 
-			c.db = contents
+			c.storeContents(contents)
 			fmt.Println("✅ Contents atualizados via refresh")
 		}
 	}

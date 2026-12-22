@@ -9,6 +9,8 @@ import (
 	"reflect"
 	"sync/atomic"
 	"time"
+
+	"github.com/caramelotech/flaguinho/sdk/internal/poll"
 )
 
 type FeatureFlagSDK struct {
@@ -23,7 +25,7 @@ type FeatureFlagSDK struct {
 }
 
 func NewFeatureFlagSDK(hostFF string, project string) *FeatureFlagSDK {
-	sdk := &FeatureFlagSDK{client: &http.Client{}, host: hostFF, project: project, sleeper: time.Second * 60}
+	sdk := &FeatureFlagSDK{client: &http.Client{Timeout: poll.RequestTimeout}, host: hostFF, project: project, sleeper: time.Second * 60}
 	return sdk
 }
 
@@ -53,20 +55,18 @@ func (ff *FeatureFlagSDK) loadFlags() map[string]Flag {
 // Listenner carrega as flags do project na inicialização e mantém o cache em
 // memória atualizado via polling periódico (WithEventualConsistency define o
 // intervalo). A chamada bloqueia até o contexto ser cancelado, então normalmente
-// é executada em uma goroutine.
+// é executada em uma goroutine. Se o servidor estiver fora do ar na inicialização,
+// a carga é repetida com backoff; até lá, GetFeatureFlag responde com o default.
+// Erros do cliente (ex.: token inválido) retornam imediatamente.
 func (ff *FeatureFlagSDK) Listenner(ctx context.Context) (*FeatureFlagSDK, error) {
-	flags, err := ff.getAllFlags(ctx)
+	err := poll.Retry(ctx, func() error {
+		flags, err := ff.getAllFlags(ctx)
+		if err == nil {
+			ff.storeFlags(flags)
+		}
+		return err
+	})
 	if err != nil {
-		return nil, err
-	}
-
-	ff.storeFlags(flags)
-
-	// Verificar se o servidor está acessível antes de iniciar o polling.
-	clientWithTimeout := &http.Client{Timeout: 5 * time.Second}
-	if _, err := clientWithTimeout.Get(ff.host); err != nil {
-		fmt.Println("❌ Servidor não está rodando!")
-		fmt.Println("💡 Inicie o servidor primeiro: go run ./cmd")
 		return nil, err
 	}
 
@@ -139,7 +139,7 @@ func (ff *FeatureFlagSDK) getAllFlags(ctx context.Context) (map[string]Flag, err
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("unexpected status %s on get %s", resp.Status, req.URL.Path)
+		return nil, &poll.StatusError{Code: resp.StatusCode, Path: req.URL.Path}
 	}
 
 	body, err := io.ReadAll(resp.Body)
