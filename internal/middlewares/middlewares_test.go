@@ -6,9 +6,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/IsaacDSC/featureflag/internal/authutils"
-	"github.com/IsaacDSC/featureflag/internal/ctxutils"
-	"github.com/IsaacDSC/featureflag/internal/env"
+	"github.com/caramelotech/flaguinho/internal/authutils"
+	"github.com/caramelotech/flaguinho/internal/ctxutils"
+	"github.com/caramelotech/flaguinho/internal/env"
 )
 
 func TestRedactSensitiveFields(t *testing.T) {

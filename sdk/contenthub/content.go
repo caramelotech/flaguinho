@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/IsaacDSC/featureflag/sdk/stg"
+	"github.com/caramelotech/flaguinho/sdk/stg"
 )
 
 type Value []byte

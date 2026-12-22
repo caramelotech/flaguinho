@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/IsaacDSC/featureflag/internal/ctxutils"
-	"github.com/IsaacDSC/featureflag/internal/middlewares"
+	"github.com/caramelotech/flaguinho/internal/ctxutils"
+	"github.com/caramelotech/flaguinho/internal/middlewares"
 	"github.com/google/uuid"
 )
 

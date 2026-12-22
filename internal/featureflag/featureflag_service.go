@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/IsaacDSC/featureflag/internal/ctxlog"
-	"github.com/IsaacDSC/featureflag/internal/errorutils"
+	"github.com/caramelotech/flaguinho/internal/ctxlog"
+	"github.com/caramelotech/flaguinho/internal/errorutils"
 )
 
 const (

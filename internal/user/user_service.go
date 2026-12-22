@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/IsaacDSC/featureflag/internal/errorutils"
+	"github.com/caramelotech/flaguinho/internal/errorutils"
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
 )

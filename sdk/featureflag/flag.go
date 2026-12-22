@@ -1,6 +1,6 @@
 package featureflag
 
-import "github.com/IsaacDSC/featureflag/sdk/stg"
+import "github.com/caramelotech/flaguinho/sdk/stg"
 
 type Flag struct {
 	Active   bool

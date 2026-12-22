@@ -3,7 +3,7 @@ package authutils
 import (
 	"testing"
 
-	"github.com/IsaacDSC/featureflag/internal/env"
+	"github.com/caramelotech/flaguinho/internal/env"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 )

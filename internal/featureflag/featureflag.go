@@ -3,7 +3,7 @@ package featureflag
 import (
 	"time"
 
-	"github.com/IsaacDSC/featureflag/internal/strategy"
+	"github.com/caramelotech/flaguinho/internal/strategy"
 
 	"github.com/google/uuid"
 )

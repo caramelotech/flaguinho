@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/IsaacDSC/featureflag/sdk/featureflag"
+	"github.com/caramelotech/flaguinho/sdk/featureflag"
 )
 
 type FeatureFlagPayload struct {

@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"os"
 
-	"github.com/IsaacDSC/featureflag/internal/errorutils"
+	"github.com/caramelotech/flaguinho/internal/errorutils"
 )
 
 type Repository struct {

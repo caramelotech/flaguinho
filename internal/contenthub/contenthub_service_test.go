@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/IsaacDSC/featureflag/internal/errorutils"
+	"github.com/caramelotech/flaguinho/internal/errorutils"
 	"github.com/golang/mock/gomock"
 )
 

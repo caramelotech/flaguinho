@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/IsaacDSC/featureflag/internal/mongodb"
+	"github.com/caramelotech/flaguinho/internal/mongodb"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
 )

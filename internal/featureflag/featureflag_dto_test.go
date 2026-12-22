@@ -3,7 +3,7 @@ package featureflag
 import (
 	"testing"
 
-	"github.com/IsaacDSC/featureflag/internal/strategy"
+	"github.com/caramelotech/flaguinho/internal/strategy"
 )
 
 func TestToDomain(t *testing.T) {

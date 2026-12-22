@@ -3,7 +3,7 @@ package contenthub
 import (
 	"time"
 
-	"github.com/IsaacDSC/featureflag/sdk/stg"
+	"github.com/caramelotech/flaguinho/sdk/stg"
 	"github.com/google/uuid"
 )
 

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/IsaacDSC/featureflag/internal/strategy"
+	"github.com/caramelotech/flaguinho/internal/strategy"
 	"github.com/google/uuid"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"

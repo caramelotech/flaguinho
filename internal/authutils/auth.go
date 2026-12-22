@@ -3,7 +3,7 @@ package authutils
 import (
 	"errors"
 	"fmt"
-	"github.com/IsaacDSC/featureflag/internal/env"
+	"github.com/caramelotech/flaguinho/internal/env"
 	"github.com/golang-jwt/jwt/v5"
 	"time"
 )

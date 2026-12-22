@@ -6,8 +6,8 @@ import (
 	"os"
 	"sort"
 
-	"github.com/IsaacDSC/featureflag/internal/env"
-	"github.com/IsaacDSC/featureflag/internal/errorutils"
+	"github.com/caramelotech/flaguinho/internal/env"
+	"github.com/caramelotech/flaguinho/internal/errorutils"
 )
 
 type Repository struct{}

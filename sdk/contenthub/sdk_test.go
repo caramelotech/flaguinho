@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/IsaacDSC/featureflag/sdk/stg"
+	"github.com/caramelotech/flaguinho/sdk/stg"
 )
 
 func TestContenthubSDK_Content(t *testing.T) {

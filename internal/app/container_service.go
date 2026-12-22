@@ -1,10 +1,10 @@
 package app
 
 import (
-	"github.com/IsaacDSC/featureflag/internal/audit"
-	"github.com/IsaacDSC/featureflag/internal/contenthub"
-	"github.com/IsaacDSC/featureflag/internal/featureflag"
-	"github.com/IsaacDSC/featureflag/internal/user"
+	"github.com/caramelotech/flaguinho/internal/audit"
+	"github.com/caramelotech/flaguinho/internal/contenthub"
+	"github.com/caramelotech/flaguinho/internal/featureflag"
+	"github.com/caramelotech/flaguinho/internal/user"
 )
 
 const (

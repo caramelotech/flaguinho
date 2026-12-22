@@ -9,10 +9,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/IsaacDSC/featureflag/internal/app"
-	"github.com/IsaacDSC/featureflag/internal/env"
-	"github.com/IsaacDSC/featureflag/internal/middlewares"
-	"github.com/IsaacDSC/featureflag/internal/user"
+	"github.com/caramelotech/flaguinho/internal/app"
+	"github.com/caramelotech/flaguinho/internal/env"
+	"github.com/caramelotech/flaguinho/internal/middlewares"
+	"github.com/caramelotech/flaguinho/internal/user"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 )

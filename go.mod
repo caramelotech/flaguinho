@@ -1,4 +1,4 @@
-module github.com/IsaacDSC/featureflag
+module github.com/caramelotech/flaguinho
 
 go 1.26.11
 

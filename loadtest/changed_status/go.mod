@@ -1,5 +1,7 @@
 module loadtest2
 
-go 1.24.3
+go 1.26.11
 
-require github.com/IsaacDSC/featureflag v0.0.0-20251201222933-1c352cd09c21
+require github.com/caramelotech/flaguinho v0.0.0
+
+replace github.com/caramelotech/flaguinho => ../..

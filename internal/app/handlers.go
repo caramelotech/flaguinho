@@ -3,12 +3,12 @@ package app
 import (
 	"net/http"
 
-	"github.com/IsaacDSC/featureflag/internal/auth"
-	"github.com/IsaacDSC/featureflag/internal/contenthub"
-	"github.com/IsaacDSC/featureflag/internal/dashboard"
-	"github.com/IsaacDSC/featureflag/internal/featureflag"
-	"github.com/IsaacDSC/featureflag/internal/health"
-	"github.com/IsaacDSC/featureflag/internal/user"
+	"github.com/caramelotech/flaguinho/internal/auth"
+	"github.com/caramelotech/flaguinho/internal/contenthub"
+	"github.com/caramelotech/flaguinho/internal/dashboard"
+	"github.com/caramelotech/flaguinho/internal/featureflag"
+	"github.com/caramelotech/flaguinho/internal/health"
+	"github.com/caramelotech/flaguinho/internal/user"
 )
 
 func NewHandlers(services ServiceContainer) map[string]func(w http.ResponseWriter, r *http.Request) {

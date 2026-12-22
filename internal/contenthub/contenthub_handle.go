@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/IsaacDSC/featureflag/internal/middlewares"
+	"github.com/caramelotech/flaguinho/internal/middlewares"
 )
 
 type ContenthubHandler struct {

@@ -6,7 +6,7 @@ import (
 	"math/rand"
 	"net/http"
 
-	"github.com/IsaacDSC/featureflag/sdk/contenthub"
+	"github.com/caramelotech/flaguinho/sdk/contenthub"
 )
 
 func main() {

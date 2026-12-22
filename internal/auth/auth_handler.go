@@ -7,10 +7,10 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/IsaacDSC/featureflag/internal/authutils"
-	"github.com/IsaacDSC/featureflag/internal/ctxutils"
-	"github.com/IsaacDSC/featureflag/internal/middlewares"
-	"github.com/IsaacDSC/featureflag/internal/user"
+	"github.com/caramelotech/flaguinho/internal/authutils"
+	"github.com/caramelotech/flaguinho/internal/ctxutils"
+	"github.com/caramelotech/flaguinho/internal/middlewares"
+	"github.com/caramelotech/flaguinho/internal/user"
 )
 
 //go:embed static

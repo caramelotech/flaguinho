@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/IsaacDSC/featureflag/sdk/stg"
+	"github.com/caramelotech/flaguinho/sdk/stg"
 	"github.com/google/uuid"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"

@@ -7,7 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/IsaacDSC/featureflag/sdk/stg"
+	"github.com/caramelotech/flaguinho/sdk/stg"
 )
 
 func TestNewFeatureFlagSDK(t *testing.T) {

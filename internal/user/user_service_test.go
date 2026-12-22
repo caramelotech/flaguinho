@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/IsaacDSC/featureflag/internal/errorutils"
+	"github.com/caramelotech/flaguinho/internal/errorutils"
 )
 
 type fakeRepository struct {

@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"os"
 
-	"github.com/IsaacDSC/featureflag/internal/env"
+	"github.com/caramelotech/flaguinho/internal/env"
 )
 
 type Repository struct{}

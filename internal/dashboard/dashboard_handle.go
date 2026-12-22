@@ -5,7 +5,7 @@ import (
 	"io/fs"
 	"net/http"
 
-	"github.com/IsaacDSC/featureflag/internal/middlewares"
+	"github.com/caramelotech/flaguinho/internal/middlewares"
 )
 
 //go:embed static

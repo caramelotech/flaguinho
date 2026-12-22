@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/IsaacDSC/featureflag/internal/errorutils"
-	"github.com/IsaacDSC/featureflag/internal/strategy"
+	"github.com/caramelotech/flaguinho/internal/errorutils"
+	"github.com/caramelotech/flaguinho/internal/strategy"
 	"github.com/golang/mock/gomock"
 	"github.com/google/uuid"
 )
