@@ -5,66 +5,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/caramelotech/flaguinho/internal/mongodb/mongodbtest"
 	"github.com/caramelotech/flaguinho/sdk/stg"
 	"github.com/google/uuid"
-	"go.mongodb.org/mongo-driver/mongo"
-	"go.mongodb.org/mongo-driver/mongo/options"
 )
 
-// setupTestDB cria uma conexão de teste com MongoDB
-// Retorna nil se o MongoDB não estiver disponível
-func setupTestDB(t *testing.T) (*mongo.Database, func()) {
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-
-	// Use uma URI de teste - ajuste conforme necessário
-	mongoURI := "mongodb://localhost:27017"
-	client, err := mongo.Connect(ctx, options.Client().ApplyURI(mongoURI))
-	if err != nil {
-		t.Skip("MongoDB não disponível:", err)
-		return nil, nil
-	}
-
-	// Verificar se consegue fazer ping
-	if err := client.Ping(ctx, nil); err != nil {
-		client.Disconnect(context.Background())
-		t.Skip("MongoDB não está respondendo ou requer autenticação:", err)
-		return nil, nil
-	}
-
-	// Usar um banco de dados de teste único
-	dbName := "contenthub_test_" + uuid.New().String()
-	db := client.Database(dbName)
-
-	// Testar se consegue criar uma coleção (verificar permissões)
-	testCtx, testCancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer testCancel()
-
-	testCollection := db.Collection("_test")
-	_, err = testCollection.InsertOne(testCtx, map[string]string{"test": "test"})
-	if err != nil {
-		client.Disconnect(context.Background())
-		t.Skip("MongoDB requer autenticação ou sem permissões:", err)
-		return nil, nil
-	}
-	_ = testCollection.Drop(testCtx)
-
-	// Função de cleanup
-	cleanup := func() {
-		ctx := context.Background()
-		_ = db.Drop(ctx)
-		_ = client.Disconnect(ctx)
-	}
-
-	return db, cleanup
-}
-
 func TestMongoDBRepository_SaveContentHub(t *testing.T) {
-	db, cleanup := setupTestDB(t)
-	if db == nil {
-		return
-	}
-	defer cleanup()
+	db := mongodbtest.NewDatabase(t)
 
 	repo, err := NewMongoDBContentHubRepository(db)
 	if err != nil {
@@ -112,11 +59,7 @@ func TestMongoDBRepository_SaveContentHub(t *testing.T) {
 }
 
 func TestMongoDBRepository_SaveContentHub_Update(t *testing.T) {
-	db, cleanup := setupTestDB(t)
-	if db == nil {
-		return
-	}
-	defer cleanup()
+	db := mongodbtest.NewDatabase(t)
 
 	repo, err := NewMongoDBContentHubRepository(db)
 	if err != nil {
@@ -162,11 +105,7 @@ func TestMongoDBRepository_SaveContentHub_Update(t *testing.T) {
 }
 
 func TestMongoDBRepository_GetContentHub(t *testing.T) {
-	db, cleanup := setupTestDB(t)
-	if db == nil {
-		return
-	}
-	defer cleanup()
+	db := mongodbtest.NewDatabase(t)
 
 	repo, err := NewMongoDBContentHubRepository(db)
 	if err != nil {
@@ -203,11 +142,7 @@ func TestMongoDBRepository_GetContentHub(t *testing.T) {
 }
 
 func TestMongoDBRepository_GetContentHub_NotFound(t *testing.T) {
-	db, cleanup := setupTestDB(t)
-	if db == nil {
-		return
-	}
-	defer cleanup()
+	db := mongodbtest.NewDatabase(t)
 
 	repo, err := NewMongoDBContentHubRepository(db)
 	if err != nil {
@@ -229,11 +164,7 @@ func TestMongoDBRepository_GetContentHub_NotFound(t *testing.T) {
 }
 
 func TestMongoDBRepository_GetAllContentHub(t *testing.T) {
-	db, cleanup := setupTestDB(t)
-	if db == nil {
-		return
-	}
-	defer cleanup()
+	db := mongodbtest.NewDatabase(t)
 
 	repo, err := NewMongoDBContentHubRepository(db)
 	if err != nil {
@@ -294,11 +225,7 @@ func TestMongoDBRepository_GetAllContentHub(t *testing.T) {
 }
 
 func TestMongoDBRepository_GetAllContentHub_Empty(t *testing.T) {
-	db, cleanup := setupTestDB(t)
-	if db == nil {
-		return
-	}
-	defer cleanup()
+	db := mongodbtest.NewDatabase(t)
 
 	repo, err := NewMongoDBContentHubRepository(db)
 	if err != nil {
@@ -317,11 +244,7 @@ func TestMongoDBRepository_GetAllContentHub_Empty(t *testing.T) {
 }
 
 func TestMongoDBRepository_DeleteContentHub(t *testing.T) {
-	db, cleanup := setupTestDB(t)
-	if db == nil {
-		return
-	}
-	defer cleanup()
+	db := mongodbtest.NewDatabase(t)
 
 	repo, err := NewMongoDBContentHubRepository(db)
 	if err != nil {
@@ -357,11 +280,7 @@ func TestMongoDBRepository_DeleteContentHub(t *testing.T) {
 }
 
 func TestMongoDBRepository_DeleteContentHub_NotFound(t *testing.T) {
-	db, cleanup := setupTestDB(t)
-	if db == nil {
-		return
-	}
-	defer cleanup()
+	db := mongodbtest.NewDatabase(t)
 
 	repo, err := NewMongoDBContentHubRepository(db)
 	if err != nil {
@@ -376,11 +295,7 @@ func TestMongoDBRepository_DeleteContentHub_NotFound(t *testing.T) {
 }
 
 func TestMongoDBRepository_InterfaceCompliance(t *testing.T) {
-	db, cleanup := setupTestDB(t)
-	if db == nil {
-		return
-	}
-	defer cleanup()
+	db := mongodbtest.NewDatabase(t)
 
 	repo, err := NewMongoDBContentHubRepository(db)
 	if err != nil {
@@ -392,11 +307,7 @@ func TestMongoDBRepository_InterfaceCompliance(t *testing.T) {
 }
 
 func TestMongoDBRepository_ConcurrentOperations(t *testing.T) {
-	db, cleanup := setupTestDB(t)
-	if db == nil {
-		return
-	}
-	defer cleanup()
+	db := mongodbtest.NewDatabase(t)
 
 	repo, err := NewMongoDBContentHubRepository(db)
 	if err != nil {
@@ -444,11 +355,7 @@ func TestMongoDBRepository_ConcurrentOperations(t *testing.T) {
 }
 
 func TestMongoDBRepository_WithStrategies(t *testing.T) {
-	db, cleanup := setupTestDB(t)
-	if db == nil {
-		return
-	}
-	defer cleanup()
+	db := mongodbtest.NewDatabase(t)
 
 	repo, err := NewMongoDBContentHubRepository(db)
 	if err != nil {
@@ -494,27 +401,7 @@ func TestMongoDBRepository_WithStrategies(t *testing.T) {
 }
 
 func BenchmarkMongoDBRepository_SaveContentHub(b *testing.B) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-
-	mongoURI := "mongodb://localhost:27017"
-	client, err := mongo.Connect(ctx, options.Client().ApplyURI(mongoURI))
-	if err != nil {
-		b.Skip("MongoDB não disponível para benchmark:", err)
-		return
-	}
-
-	if err := client.Ping(ctx, nil); err != nil {
-		client.Disconnect(ctx)
-		b.Skip("MongoDB não está respondendo para benchmark:", err)
-		return
-	}
-
-	db := client.Database("contenthub_bench")
-	defer func() {
-		db.Drop(context.Background())
-		client.Disconnect(context.Background())
-	}()
+	db := mongodbtest.NewDatabase(b)
 
 	repo, err := NewMongoDBContentHubRepository(db)
 	if err != nil {
@@ -537,27 +424,7 @@ func BenchmarkMongoDBRepository_SaveContentHub(b *testing.B) {
 }
 
 func BenchmarkMongoDBRepository_GetContentHub(b *testing.B) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-
-	mongoURI := "mongodb://localhost:27017"
-	client, err := mongo.Connect(ctx, options.Client().ApplyURI(mongoURI))
-	if err != nil {
-		b.Skip("MongoDB não disponível para benchmark:", err)
-		return
-	}
-
-	if err := client.Ping(ctx, nil); err != nil {
-		client.Disconnect(ctx)
-		b.Skip("MongoDB não está respondendo para benchmark:", err)
-		return
-	}
-
-	db := client.Database("contenthub_bench")
-	defer func() {
-		db.Drop(context.Background())
-		client.Disconnect(context.Background())
-	}()
+	db := mongodbtest.NewDatabase(b)
 
 	repo, err := NewMongoDBContentHubRepository(db)
 	if err != nil {

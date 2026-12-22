@@ -11,6 +11,7 @@ import (
 
 	"github.com/caramelotech/flaguinho/internal/env"
 	"github.com/caramelotech/flaguinho/internal/middlewares"
+	"github.com/caramelotech/flaguinho/internal/mongodb/mongodbtest"
 	"github.com/caramelotech/flaguinho/sdk/contenthub"
 	"github.com/caramelotech/flaguinho/sdk/featureflag"
 	"golang.org/x/crypto/bcrypt"
@@ -30,15 +31,24 @@ type api struct {
 	server *httptest.Server
 }
 
-func newAPI(t *testing.T) api {
-	t.Helper()
-	t.Chdir(t.TempDir())
-	env.Override(env.Environment{SecretKey: "secret", ServiceClientAT: serviceToken, SDKClientAT: sdkToken})
-	if err := env.PrepareDataFiles(env.FilesPaths); err != nil {
-		t.Fatal(err)
-	}
+func onEveryBackend(t *testing.T, test func(*testing.T, api)) {
+	t.Run("jsonfile", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+		if err := env.PrepareDataFiles(env.FilesPaths); err != nil {
+			t.Fatal(err)
+		}
+		test(t, newAPI(t, NewRepositoryContainer()))
+	})
+	t.Run("mongodb", func(t *testing.T) {
+		database := mongodbtest.NewDatabase(t)
+		test(t, newAPI(t, NewRepositoryContainerMongodb(database.Client(), database.Name())))
+	})
+}
 
-	repositories := NewRepositoryContainer()
+func newAPI(t *testing.T, repositories RepositoryContainer) api {
+	t.Helper()
+	env.Override(env.Environment{SecretKey: "secret", ServiceClientAT: serviceToken, SDKClientAT: sdkToken})
+
 	services := NewServiceContainer(repositories)
 	hash, err := bcrypt.GenerateFromPassword([]byte(tempPassword), bcrypt.MinCost)
 	if err != nil {
@@ -114,8 +124,9 @@ func (a api) loginReplacingTempPassword(email string) credential {
 	return user
 }
 
-func TestRouter_FeatureFlagLifecycle(t *testing.T) {
-	a := newAPI(t)
+func TestRouter_FeatureFlagLifecycle(t *testing.T) { onEveryBackend(t, testFeatureFlagLifecycle) }
+
+func testFeatureFlagLifecycle(t *testing.T, a api) {
 	service, sdk := token(serviceToken), token(sdkToken)
 	const flag = `{"flag_name":"checkout_v2","active":true}`
 
@@ -139,8 +150,9 @@ func TestRouter_FeatureFlagLifecycle(t *testing.T) {
 	a.expect(http.StatusNotFound, service, "GET", "/featureflag/checkout/checkout_v2", "")
 }
 
-func TestRouter_UserAccess(t *testing.T) {
-	a := newAPI(t)
+func TestRouter_UserAccess(t *testing.T) { onEveryBackend(t, testUserAccess) }
+
+func testUserAccess(t *testing.T, a api) {
 	a.expect(http.StatusUnauthorized, anonymous, "POST", "/auth/login", `{"email":"`+adminEmail+`","password":"wrong"}`)
 
 	a.expect(http.StatusForbidden, a.login(adminEmail, tempPassword), "GET", "/users", "")
@@ -171,8 +183,9 @@ func TestRouter_UserAccess(t *testing.T) {
 	a.expect(http.StatusNoContent, admin, "POST", "/auth/logout", "")
 }
 
-func TestRouter_OperationalRoutes(t *testing.T) {
-	a := newAPI(t)
+func TestRouter_OperationalRoutes(t *testing.T) { onEveryBackend(t, testOperationalRoutes) }
+
+func testOperationalRoutes(t *testing.T, a api) {
 	a.expect(http.StatusOK, anonymous, "GET", "/ping", "")
 	a.expect(http.StatusOK, anonymous, "GET", "/ready", "")
 	a.expect(http.StatusUnauthorized, anonymous, "GET", "/metrics", "")
@@ -187,12 +200,14 @@ func TestRouter_OperationalRoutes(t *testing.T) {
 	}
 }
 
-func TestRouter_ServesSDKs(t *testing.T) {
-	a := newAPI(t)
+func TestRouter_ServesSDKs(t *testing.T) { onEveryBackend(t, testServesSDKs) }
+
+func testServesSDKs(t *testing.T, a api) {
+	const vipContent = `{"tags":["a",{"b":1}],"title":"Oi"}`
 	service := token(serviceToken)
 	a.expect(http.StatusNoContent, service, "PATCH", "/featureflag/checkout", `{"flag_name":"checkout_v2","active":true}`)
 	a.expect(http.StatusCreated, service, "PATCH", "/contenthub", `{"key":"banner","active":true,
-		"session_strategy":[{"session_id":"vip","response":"vip"},{"session_id":"default","response":"all"}],
+		"session_strategy":[{"session_id":"vip","response":`+vipContent+`},{"session_id":"default","response":"all"}],
 		"balancer_strategy":[{"weight":100,"response":"all"}]}`)
 
 	flags := featureflag.NewFeatureFlagSDK(a.server.URL, "checkout").WithToken(sdkToken).WithEventualConsistency(10 * time.Millisecond)
@@ -202,7 +217,7 @@ func TestRouter_ServesSDKs(t *testing.T) {
 	}
 
 	eventually(t, "flag loaded", func() bool { return flags.GetFeatureFlag("checkout_v2").Val() })
-	eventually(t, "content loaded", func() bool { return contents.Content("banner", "vip").String() == `"vip"` })
+	eventually(t, "content loaded", func() bool { return contents.Content("banner", "vip").String() == vipContent })
 
 	a.expect(http.StatusNoContent, service, "DELETE", "/featureflag/checkout/checkout_v2", "")
 	a.expect(http.StatusOK, service, "DELETE", "/contenthub/banner", "")

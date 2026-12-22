@@ -5,66 +5,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/caramelotech/flaguinho/internal/mongodb/mongodbtest"
 	"github.com/caramelotech/flaguinho/internal/strategy"
 	"github.com/google/uuid"
-	"go.mongodb.org/mongo-driver/mongo"
-	"go.mongodb.org/mongo-driver/mongo/options"
 )
 
-// setupTestDB cria uma conexão de teste com MongoDB
-// Retorna nil se o MongoDB não estiver disponível
-func setupTestDB(t *testing.T) (*mongo.Database, func()) {
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-
-	// Use uma URI de teste - ajuste conforme necessário
-	mongoURI := "mongodb://localhost:27017"
-	client, err := mongo.Connect(ctx, options.Client().ApplyURI(mongoURI))
-	if err != nil {
-		t.Skip("MongoDB não disponível:", err)
-		return nil, nil
-	}
-
-	// Verificar se consegue fazer ping
-	if err := client.Ping(ctx, nil); err != nil {
-		client.Disconnect(context.Background())
-		t.Skip("MongoDB não está respondendo ou requer autenticação:", err)
-		return nil, nil
-	}
-
-	// Usar um banco de dados de teste único
-	dbName := "featureflags_test_" + uuid.New().String()
-	db := client.Database(dbName)
-
-	// Testar se consegue criar uma coleção (verificar permissões)
-	testCtx, testCancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer testCancel()
-
-	testCollection := db.Collection("_test")
-	_, err = testCollection.InsertOne(testCtx, map[string]string{"test": "test"})
-	if err != nil {
-		client.Disconnect(context.Background())
-		t.Skip("MongoDB requer autenticação ou sem permissões:", err)
-		return nil, nil
-	}
-	_ = testCollection.Drop(testCtx)
-
-	// Função de cleanup
-	cleanup := func() {
-		ctx := context.Background()
-		_ = db.Drop(ctx)
-		_ = client.Disconnect(ctx)
-	}
-
-	return db, cleanup
-}
-
 func TestMongoDBRepository_SaveFF(t *testing.T) {
-	db, cleanup := setupTestDB(t)
-	if db == nil {
-		return
-	}
-	defer cleanup()
+	db := mongodbtest.NewDatabase(t)
 
 	repo, err := NewMongoDBFeatureFlagRepository(db)
 	if err != nil {
@@ -105,11 +52,7 @@ func TestMongoDBRepository_SaveFF(t *testing.T) {
 }
 
 func TestMongoDBRepository_SaveFF_Update(t *testing.T) {
-	db, cleanup := setupTestDB(t)
-	if db == nil {
-		return
-	}
-	defer cleanup()
+	db := mongodbtest.NewDatabase(t)
 
 	repo, err := NewMongoDBFeatureFlagRepository(db)
 	if err != nil {
@@ -148,11 +91,7 @@ func TestMongoDBRepository_SaveFF_Update(t *testing.T) {
 }
 
 func TestMongoDBRepository_GetFF(t *testing.T) {
-	db, cleanup := setupTestDB(t)
-	if db == nil {
-		return
-	}
-	defer cleanup()
+	db := mongodbtest.NewDatabase(t)
 
 	repo, err := NewMongoDBFeatureFlagRepository(db)
 	if err != nil {
@@ -183,11 +122,7 @@ func TestMongoDBRepository_GetFF(t *testing.T) {
 }
 
 func TestMongoDBRepository_GetFF_NotFound(t *testing.T) {
-	db, cleanup := setupTestDB(t)
-	if db == nil {
-		return
-	}
-	defer cleanup()
+	db := mongodbtest.NewDatabase(t)
 
 	repo, err := NewMongoDBFeatureFlagRepository(db)
 	if err != nil {
@@ -209,11 +144,7 @@ func TestMongoDBRepository_GetFF_NotFound(t *testing.T) {
 }
 
 func TestMongoDBRepository_GetAllFF(t *testing.T) {
-	db, cleanup := setupTestDB(t)
-	if db == nil {
-		return
-	}
-	defer cleanup()
+	db := mongodbtest.NewDatabase(t)
 
 	repo, err := NewMongoDBFeatureFlagRepository(db)
 	if err != nil {
@@ -268,11 +199,7 @@ func TestMongoDBRepository_GetAllFF(t *testing.T) {
 }
 
 func TestMongoDBRepository_GetAllFF_Empty(t *testing.T) {
-	db, cleanup := setupTestDB(t)
-	if db == nil {
-		return
-	}
-	defer cleanup()
+	db := mongodbtest.NewDatabase(t)
 
 	repo, err := NewMongoDBFeatureFlagRepository(db)
 	if err != nil {
@@ -291,11 +218,7 @@ func TestMongoDBRepository_GetAllFF_Empty(t *testing.T) {
 }
 
 func TestMongoDBRepository_DeleteFF(t *testing.T) {
-	db, cleanup := setupTestDB(t)
-	if db == nil {
-		return
-	}
-	defer cleanup()
+	db := mongodbtest.NewDatabase(t)
 
 	repo, err := NewMongoDBFeatureFlagRepository(db)
 	if err != nil {
@@ -329,11 +252,7 @@ func TestMongoDBRepository_DeleteFF(t *testing.T) {
 }
 
 func TestMongoDBRepository_DeleteFF_NotFound(t *testing.T) {
-	db, cleanup := setupTestDB(t)
-	if db == nil {
-		return
-	}
-	defer cleanup()
+	db := mongodbtest.NewDatabase(t)
 
 	repo, err := NewMongoDBFeatureFlagRepository(db)
 	if err != nil {
@@ -348,11 +267,7 @@ func TestMongoDBRepository_DeleteFF_NotFound(t *testing.T) {
 }
 
 func TestMongoDBRepository_InterfaceCompliance(t *testing.T) {
-	db, cleanup := setupTestDB(t)
-	if db == nil {
-		return
-	}
-	defer cleanup()
+	db := mongodbtest.NewDatabase(t)
 
 	repo, err := NewMongoDBFeatureFlagRepository(db)
 	if err != nil {
@@ -364,11 +279,7 @@ func TestMongoDBRepository_InterfaceCompliance(t *testing.T) {
 }
 
 func TestMongoDBRepository_ConcurrentOperations(t *testing.T) {
-	db, cleanup := setupTestDB(t)
-	if db == nil {
-		return
-	}
-	defer cleanup()
+	db := mongodbtest.NewDatabase(t)
 
 	repo, err := NewMongoDBFeatureFlagRepository(db)
 	if err != nil {
@@ -414,27 +325,7 @@ func TestMongoDBRepository_ConcurrentOperations(t *testing.T) {
 }
 
 func BenchmarkMongoDBRepository_SaveFF(b *testing.B) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-
-	mongoURI := "mongodb://localhost:27017"
-	client, err := mongo.Connect(ctx, options.Client().ApplyURI(mongoURI))
-	if err != nil {
-		b.Skip("MongoDB não disponível para benchmark:", err)
-		return
-	}
-
-	if err := client.Ping(ctx, nil); err != nil {
-		client.Disconnect(ctx)
-		b.Skip("MongoDB não está respondendo para benchmark:", err)
-		return
-	}
-
-	db := client.Database("featureflags_bench")
-	defer func() {
-		db.Drop(context.Background())
-		client.Disconnect(context.Background())
-	}()
+	db := mongodbtest.NewDatabase(b)
 
 	repo, err := NewMongoDBFeatureFlagRepository(db)
 	if err != nil {
@@ -455,27 +346,7 @@ func BenchmarkMongoDBRepository_SaveFF(b *testing.B) {
 }
 
 func BenchmarkMongoDBRepository_GetFF(b *testing.B) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-
-	mongoURI := "mongodb://localhost:27017"
-	client, err := mongo.Connect(ctx, options.Client().ApplyURI(mongoURI))
-	if err != nil {
-		b.Skip("MongoDB não disponível para benchmark:", err)
-		return
-	}
-
-	if err := client.Ping(ctx, nil); err != nil {
-		client.Disconnect(ctx)
-		b.Skip("MongoDB não está respondendo para benchmark:", err)
-		return
-	}
-
-	db := client.Database("featureflags_bench")
-	defer func() {
-		db.Drop(context.Background())
-		client.Disconnect(context.Background())
-	}()
+	db := mongodbtest.NewDatabase(b)
 
 	repo, err := NewMongoDBFeatureFlagRepository(db)
 	if err != nil {
