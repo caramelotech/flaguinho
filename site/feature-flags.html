@@ -319,7 +319,7 @@
         <h2>Uso no SDK</h2>
         <p>
           Instancie com <code>host</code> + <code>project</code>.
-          <code>Listenner</code> bloqueia até o contexto cancelar — rode em goroutine.
+          <code>Listen</code> bloqueia até o contexto cancelar — rode em goroutine.
           <code>WithEventualConsistency</code> define o intervalo de refresh. A app avalia
           flags no cache local (sem rede por chamada).
         </p>
@@ -330,7 +330,7 @@
   WithEventualConsistency(30 * time.Second)
 
 go func() {
-  if _, err := ff.Listenner(ctx); err != nil {
+  if err := ff.Listen(ctx); err != nil {
     panic(err)
   }
 }()

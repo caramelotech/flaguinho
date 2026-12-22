@@ -3,7 +3,7 @@ color: "#22c55e"
 variables:
   - name: baseUrl
     value: "http://localhost:3000"
-    description: "URL do servidor local (go run ./cmd ou docker-compose)"
+    description: "URL do servidor local (go run ./cmd/flaguinho ou docker-compose)"
   - name: serviceToken
     value: "service"
     description: "Token de serviço de desenvolvimento (SERVICE_CLIENT_AT)"

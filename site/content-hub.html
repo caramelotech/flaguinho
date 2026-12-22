@@ -149,7 +149,7 @@
           <div class="code__bar"><span>Go</span></div>
           <pre>hub := contenthub.NewContenthubSDK(<span class="tok-str">"http://localhost:3000"</span>).
   WithToken(<span class="tok-str">"sdk"</span>) <span class="tok-cm">// SDK_CLIENT_AT</span>
-go hub.Listenner(ctx)
+go hub.Listen(ctx)
 
 raw, err := hub.Content(<span class="tok-str">"homepage_banner"</span>).Err()
 personalized, _ := hub.Content(<span class="tok-str">"homepage_banner"</span>, sessionID).Err()</pre>

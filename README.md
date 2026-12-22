@@ -48,14 +48,14 @@ curl -X PATCH http://localhost:3000/featureflag/checkout \
 **3. Use na aplicação**
 
 ```sh
-go get github.com/caramelotech/flaguinho
+go get github.com/caramelotech/flaguinho/sdk
 ```
 
 ```go
 ff := featureflag.NewFeatureFlagSDK("http://localhost:3000", "checkout").
 	WithToken("sdk")
 
-go ff.Listenner(ctx) // busca as flags e as atualiza periodicamente
+go ff.Listen(ctx) // busca as flags e as atualiza periodicamente
 
 if ff.GetFeatureFlag("checkout_v2").Val() {
 	// checkout novo

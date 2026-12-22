@@ -5,7 +5,7 @@ Requisições da API do Flaguinho para desenvolvimento e testes manuais, nas pas
 ## Pré-requisitos
 
 - [Bruno](https://www.usebruno.com/) 3.1 ou superior
-- API rodando em `http://localhost:3000` (`docker-compose up -d` ou `go run ./cmd`)
+- API rodando em `http://localhost:3000` (`docker-compose up -d` ou `go run ./cmd/flaguinho`)
 
 ## Configuração
 
@@ -22,7 +22,7 @@ O ambiente `local` já traz os valores de desenvolvimento do `docker-compose.yml
   2. No primeiro acesso, rode `auth/Change Password`. Até lá, `users/` responde 403.
   3. Depois da troca, mude `userPassword` no ambiente para a senha nova; a collection só se lembra dela até o Bruno fechar.
 
-O admin `admin@example.com` só existe se `ADMIN_USERS` estiver definida quando a base de usuários está vazia. O `docker-compose.yml` já define; com `go run ./cmd`, defina você (veja `.env_example`).
+O admin `admin@example.com` só existe se `ADMIN_USERS` estiver definida quando a base de usuários está vazia. O `docker-compose.yml` já define; com `go run ./cmd/flaguinho`, defina você (veja `.env_example`).
 
 ## Variáveis
 

@@ -86,7 +86,7 @@ MONGODB_NAME=featureflag</pre>
           <div class="step">
             <div>
               <h2>Suba o stack</h2>
-              <p>Com Docker você sobe app + MongoDB. Sem Docker: <code>go run ./cmd</code> (porta <code>:3000</code>).</p>
+              <p>Com Docker você sobe app + MongoDB. Sem Docker: <code>go run ./cmd/flaguinho</code> (porta <code>:3000</code>).</p>
               <div class="code">
                 <div class="code__bar">
                   <span>shell</span>
@@ -104,7 +104,7 @@ MONGODB_NAME=featureflag</pre>
                 <div class="code__bar">
                   <span>shell</span>
                 </div>
-                <pre>go get -u github.com/caramelotech/flaguinho</pre>
+                <pre>go get github.com/caramelotech/flaguinho/sdk</pre>
               </div>
             </div>
           </div>
@@ -123,7 +123,7 @@ MONGODB_NAME=featureflag</pre>
                 <div class="code__bar"><span>Go</span></div>
                 <pre>ff := featureflag.NewFeatureFlagSDK(<span class="tok-str">"http://localhost:3000"</span>, <span class="tok-str">"checkout"</span>).
   WithToken(<span class="tok-str">"sdk"</span>) <span class="tok-cm">// SDK_CLIENT_AT</span>
-go ff.Listenner(ctx)
+go ff.Listen(ctx)
 
 if ff.GetFeatureFlag(<span class="tok-str">"checkout_v2"</span>).Val() {
   <span class="tok-cm">// feature ligada</span>
