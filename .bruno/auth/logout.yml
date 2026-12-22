@@ -1,0 +1,54 @@
+info:
+  name: Logout
+  type: http
+  seq: 5
+  tags:
+    - write
+
+http:
+  method: POST
+  url: "{{baseUrl}}/auth/logout"
+  headers:
+    - name: Cookie
+      value: "ff_session={{sessionToken}}"
+      description: "Sessão gravada por auth/Login"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "204"
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 204) {
+          bru.deleteVar("sessionToken");
+        }
+    - type: tests
+      code: |-
+        test("ends the session", () => {
+          expect(res.status).to.equal(204);
+        });
+
+settings:
+  encodeUrl: true
+
+docs: |-
+  # Logout
+
+  Encerra a sessão, apagando o cookie `ff_session`.
+
+  ## Autenticação
+
+  Cookie `ff_session` (rode `auth/Login` antes).
+
+  ## Respostas
+
+  | Status | Quando |
+  | ------ | ------ |
+  | 204 | Cookie removido |
+  | 401 | Sem sessão ou sessão inválida |
+
+  ## Efeitos colaterais
+
+  Apaga o cookie e a variável `sessionToken`. O JWT não é revogado no servidor: uma cópia dele vale até expirar.

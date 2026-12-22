@@ -1,0 +1,71 @@
+info:
+  name: Login
+  type: http
+  seq: 1
+  tags:
+    - smoke
+
+http:
+  method: POST
+  url: "{{baseUrl}}/auth/login"
+  body:
+    type: json
+    data: |-
+      {
+        "email": "{{userEmail}}",
+        "password": "{{userPassword}}"
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "204"
+  scripts:
+    - type: after-response
+      code: |-
+        const cookie = [].concat(res.headers["set-cookie"] || []).find((c) => c.startsWith("ff_session="));
+        if (res.status === 204 && cookie) {
+          bru.setVar("sessionToken", cookie.split(";")[0].slice("ff_session=".length));
+        }
+    - type: tests
+      code: |-
+        test("starts a session", () => {
+          expect(res.status).to.equal(204);
+          expect(bru.getVar("sessionToken")).to.be.a("string").and.not.empty;
+        });
+
+settings:
+  encodeUrl: true
+
+docs: |-
+  # Login
+
+  Autentica um usuário e abre uma sessão de 24 horas.
+
+  ## Autenticação
+
+  Pública.
+
+  ## Corpo
+
+  | Campo | Tipo | Obrigatório | Regras |
+  | ----- | ---- | ----------- | ------ |
+  | `email` | string | sim | Usuário existente |
+  | `password` | string | sim | Senha atual |
+
+  ## Dependências
+
+  Grava `sessionToken` (runtime), usado por `users/` e pelas demais requisições de `auth/`.
+
+  ## Respostas
+
+  | Status | Quando |
+  | ------ | ------ |
+  | 204 | Autenticado; devolve o cookie `ff_session` |
+  | 400 | JSON inválido |
+  | 401 | E-mail ou senha incorretos (não diz qual) |
+
+  ## Efeitos colaterais
+
+  Nenhuma escrita no banco; só emite o cookie de sessão.

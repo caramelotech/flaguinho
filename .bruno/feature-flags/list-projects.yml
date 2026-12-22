@@ -1,0 +1,48 @@
+info:
+  name: List Projects
+  type: http
+  seq: 1
+  tags:
+    - smoke
+
+http:
+  method: GET
+  url: "{{baseUrl}}/featureflag/projects"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        test("returns the projects", () => {
+          expect(res.status).to.equal(200);
+          expect(res.body === null || Array.isArray(res.body)).to.equal(true);
+        });
+
+settings:
+  encodeUrl: true
+
+docs: |-
+  # List Projects
+
+  Lista os projects que têm flags. Na sessão de um `member`, só os liberados para ele.
+
+  ## Autenticação
+
+  Herdada: token de serviço. Também aceita o cookie `ff_session`; nesse caso, `member` precisa ter acesso ao project e a senha inicial já trocada.
+
+  ## Respostas
+
+  | Status | Quando |
+  | ------ | ------ |
+  | 200 | Lista de nomes |
+  | 401 | Sem token de serviço nem sessão válida |
+  | 403 | Na sessão: troca de senha pendente |
+
+  ## Efeitos colaterais
+
+  Nenhum (somente leitura).

@@ -1,0 +1,39 @@
+opencollection: "1.0.0"
+
+info:
+  name: Flaguinho
+  summary: Feature flags and content hub API
+  version: "1.0.0"
+
+request:
+  auth:
+    type: apikey
+    key: Authorization
+    value: "{{serviceToken}}"
+    placement: header
+  headers:
+    - name: Accept
+      value: application/json
+
+docs:
+  type: text/markdown
+  content: |-
+    # Flaguinho
+
+    Serviço de feature flags (AP) e content hub (CP).
+
+    ## Regras gerais
+
+    - Corpo em JSON; datas em ISO 8601.
+    - `Authorization` recebe o valor **cru** do token, sem o prefixo `Bearer`.
+    - A collection envia o token de serviço por padrão. As rotas de SDK usam `sdkToken`, e as de usuários usam o cookie `ff_session`.
+    - Erros vêm como texto simples ou sem corpo, não como JSON.
+    - Não há paginação nem rate limit no código.
+
+    ## Ordem de uso
+
+    Flags e content hub funcionam direto, sem login. Para usuários: `auth/Login`, depois `auth/Change Password` se for o primeiro acesso.
+
+    Veja o README.md para a configuração.
+
+bundled: false

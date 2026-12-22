@@ -1,0 +1,53 @@
+# Flaguinho - Collection do Bruno
+
+Requisições da API do Flaguinho para desenvolvimento e testes manuais, nas pastas `auth`, `users`, `feature-flags` e `content-hub`.
+
+## Pré-requisitos
+
+- [Bruno](https://www.usebruno.com/) 3.1 ou superior
+- API rodando em `http://localhost:3000` (`docker-compose up -d` ou `go run ./cmd`)
+
+## Configuração
+
+1. No Bruno, use **Open Collection** e aponte para a pasta `.bruno/`.
+2. Selecione o ambiente `local`.
+
+O ambiente `local` já traz os valores de desenvolvimento do `docker-compose.yml`. Eles são públicos: nunca coloque credenciais reais em `environments/`.
+
+## Autenticação
+
+- **Flags e content hub**: não precisam de login. A collection envia `serviceToken` ou `sdkToken` no header `Authorization`, sem `Bearer`. Os valores devem ser iguais a `SERVICE_CLIENT_AT` e `SDK_CLIENT_AT` do servidor.
+- **Usuários**: exigem sessão de admin.
+  1. Rode `auth/Login`. A sessão fica em `sessionToken` (runtime) e vale 24 horas.
+  2. No primeiro acesso, rode `auth/Change Password`. Até lá, `users/` responde 403.
+  3. Depois da troca, mude `userPassword` no ambiente para a senha nova; a collection só se lembra dela até o Bruno fechar.
+
+O admin `admin@example.com` só existe se `ADMIN_USERS` estiver definida quando a base de usuários está vazia. O `docker-compose.yml` já define; com `go run ./cmd`, defina você (veja `.env_example`).
+
+## Variáveis
+
+| Variável | Escopo | Descrição |
+| -------- | ------ | --------- |
+| `baseUrl` | Ambiente | URL da API |
+| `serviceToken` | Ambiente | Token de serviço (`SERVICE_CLIENT_AT`) |
+| `sdkToken` | Ambiente | Token de SDK (`SDK_CLIENT_AT`) |
+| `userEmail`, `userPassword` | Ambiente | Login do admin local |
+| `newUserPassword` | Ambiente | Senha definida por `auth/Change Password` |
+| `sessionToken` | Runtime | Sessão gravada por `auth/Login` |
+| `memberEmail`, `memberPassword` | Pasta `users` | Usuário fictício |
+| `project`, `flagName`, `sessionId` | Pasta `feature-flags` | Project, flag e sessão de exemplo |
+| `contentKey` | Pasta `content-hub` | Conteúdo de exemplo |
+
+## Rodando pelo CLI
+
+```sh
+npm install -g @usebruno/cli
+cd .bruno
+bru run -r --env local --tags smoke
+```
+
+Tags: `smoke` (login e leituras que funcionam numa base vazia), `read` (leituras que dependem de dados ou de permissão), `write` (cria ou altera dados) e `destructive` (apaga dados). Não rode a collection inteira: ela troca a senha do admin e encerra a sessão.
+
+## Manutenção
+
+Ao criar ou alterar um endpoint, atualize a requisição correspondente no mesmo PR.

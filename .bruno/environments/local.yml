@@ -1,0 +1,21 @@
+name: local
+color: "#22c55e"
+variables:
+  - name: baseUrl
+    value: "http://localhost:3000"
+    description: "URL do servidor local (go run ./cmd ou docker-compose)"
+  - name: serviceToken
+    value: "service"
+    description: "Token de serviço de desenvolvimento (SERVICE_CLIENT_AT)"
+  - name: sdkToken
+    value: "sdk"
+    description: "Token de SDK de desenvolvimento (SDK_CLIENT_AT)"
+  - name: userEmail
+    value: "admin@example.com"
+    description: "Admin criado pelo docker-compose (ADMIN_USERS)"
+  - name: userPassword
+    value: "admin"
+    description: "Senha inicial do admin do docker-compose, só para desenvolvimento"
+  - name: newUserPassword
+    value: "Admin@123"
+    description: "Senha usada por auth/Change Password, só para desenvolvimento"

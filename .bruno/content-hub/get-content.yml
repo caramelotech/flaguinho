@@ -1,0 +1,64 @@
+info:
+  name: Get Content
+  type: http
+  seq: 3
+  tags:
+    - read
+
+http:
+  method: GET
+  url: "{{baseUrl}}/contenthub/{{contentKey}}?key={{contentKey}}"
+  params:
+    - name: key
+      value: "{{contentKey}}"
+      type: query
+      description: "Chave lida pela API; a do caminho é ignorada"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        test("returns the content", () => {
+          expect(res.status).to.equal(200);
+          expect(res.body).to.have.property("key");
+        });
+
+settings:
+  encodeUrl: true
+
+docs: |-
+  # Get Content
+
+  Busca um conteúdo pela chave.
+
+  ## Autenticação
+
+  Herdada: token de serviço. Também aceita o cookie `ff_session`.
+
+  ## Query
+
+  | Nome | Tipo | Obrigatório | Regras |
+  | ---- | ---- | ----------- | ------ |
+  | `key` | string | sim | Chave do conteúdo; a do caminho é ignorada |
+
+  ## Dependências
+
+  O conteúdo precisa existir: rode `Save Content` antes.
+
+  ## Respostas
+
+  | Status | Quando |
+  | ------ | ------ |
+  | 200 | Conteúdo completo, com as strategies |
+  | 400 | `key` ausente na query |
+  | 401 | Sem token de serviço nem sessão válida |
+  | 404 | Conteúdo não existe |
+
+  ## Efeitos colaterais
+
+  Nenhum (somente leitura).

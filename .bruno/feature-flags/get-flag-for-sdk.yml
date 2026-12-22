@@ -1,0 +1,75 @@
+info:
+  name: Get Flag For SDK
+  type: http
+  seq: 7
+  tags:
+    - read
+
+http:
+  method: GET
+  url: "{{baseUrl}}/featureflag/{{project}}/sdk/{{flagName}}"
+  headers:
+    - name: session_id
+      value: "{{sessionId}}"
+      description: "Sessão usada para avaliar a strategy (opcional)"
+  auth:
+    type: apikey
+    key: Authorization
+    value: "{{sdkToken}}"
+    placement: header
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        test("returns the evaluated status", () => {
+          expect(res.status).to.equal(200);
+          expect(res.body.status).to.be.oneOf(["true", "false"]);
+        });
+
+settings:
+  encodeUrl: true
+
+docs: |-
+  # Get Flag For SDK
+
+  Retorna só o resultado avaliado da flag. `status` é uma string: `"true"` ou `"false"`.
+
+  ## Autenticação
+
+  Só token de SDK; o de serviço recebe 403.
+
+  ## Parâmetros de caminho
+
+  | Nome | Tipo | Obrigatório | Regras |
+  | ---- | ---- | ----------- | ------ |
+  | `project` | string | sim | `^[a-z0-9][a-z0-9-]{0,63}$`, senão 400 |
+  | `key` | string | sim | `flag_name` da flag |
+
+  ## Headers
+
+  | Nome | Obrigatório | Regras |
+  | ---- | ----------- | ------ |
+  | `session_id` | não | Sessão usada para avaliar a strategy |
+
+  ## Dependências
+
+  A flag precisa existir: rode `Save Flag` antes.
+
+  ## Respostas
+
+  | Status | Quando |
+  | ------ | ------ |
+  | 200 | `{"status": "true"}` ou `{"status": "false"}` |
+  | 400 | `project` inválido |
+  | 401 | Sem o header `Authorization` |
+  | 403 | Token desconhecido ou token de serviço |
+  | 404 | Flag não existe no project |
+
+  ## Efeitos colaterais
+
+  Nenhum (somente leitura).

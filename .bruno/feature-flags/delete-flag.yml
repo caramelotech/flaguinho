@@ -1,0 +1,56 @@
+info:
+  name: Delete Flag
+  type: http
+  seq: 8
+  tags:
+    - destructive
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/featureflag/{{project}}/{{flagName}}"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "204"
+  scripts:
+    - type: tests
+      code: |-
+        test("removes the flag", () => {
+          expect(res.status).to.equal(204);
+        });
+
+settings:
+  encodeUrl: true
+
+docs: |-
+  # Delete Flag
+
+  Remove uma flag do project. Para apagar as variações, use os sufixos `_percent` e `_session` em `flagName`.
+
+  ## Autenticação
+
+  Herdada: token de serviço. Também aceita o cookie `ff_session`; nesse caso, `member` precisa ter acesso ao project e a senha inicial já trocada.
+
+  ## Parâmetros de caminho
+
+  | Nome | Tipo | Obrigatório | Regras |
+  | ---- | ---- | ----------- | ------ |
+  | `project` | string | sim | `^[a-z0-9][a-z0-9-]{0,63}$`, senão 400 |
+  | `key` | string | sim | `flag_name` da flag |
+
+  ## Respostas
+
+  | Status | Quando |
+  | ------ | ------ |
+  | 204 | Removida (com `jsonfile`, também quando a flag não existe) |
+  | 400 | `project` inválido |
+  | 401 | Sem token de serviço nem sessão válida |
+  | 403 | Na sessão: sem acesso ao project ou troca de senha pendente |
+  | 500 | Com MongoDB, flag não existe |
+
+  ## Efeitos colaterais
+
+  **Apaga a flag de forma definitiva** e registra na auditoria.

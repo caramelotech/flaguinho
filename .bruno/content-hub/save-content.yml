@@ -1,0 +1,118 @@
+info:
+  name: Save Content
+  type: http
+  seq: 2
+  tags:
+    - write
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/contenthub"
+  body:
+    type: json
+    data: |-
+      {
+        "key": "{{contentKey}}",
+        "value": "enabled",
+        "description": "Main homepage banner with weighted distribution",
+        "active": true,
+        "session_strategy": [
+          {
+            "session_id": "session-primers-123",
+            "response": {
+              "id": "promo-black-friday",
+              "title": "Black Friday - Primers 50% OFF",
+              "content": "Take advantage of our Black Friday deals!",
+              "ctaText": "Shop Now",
+              "ctaUrl": "https://example.com/promo/black-friday"
+            }
+          },
+          {
+            "session_id": "default",
+            "response": {
+              "id": "promo-black-friday",
+              "title": "Stay tuned for promotions",
+              "content": "Don't miss out on our Black Friday deals!",
+              "ctaText": "Shop Now",
+              "ctaUrl": "https://example.com/promo/black-friday"
+            }
+          }
+        ],
+        "balancer_strategy": [
+          {
+            "weight": 50,
+            "response": {
+              "id": "promo-black-friday",
+              "title": "Black Friday - 50% OFF",
+              "content": "Take advantage of our Black Friday deals!",
+              "ctaText": "Shop Now",
+              "ctaUrl": "https://example.com/promo/black-friday"
+            }
+          },
+          {
+            "weight": 50,
+            "response": {
+              "id": "seasonal-collection",
+              "title": "New Seasonal Collection",
+              "content": "Discover the latest trends of the season",
+              "ctaText": "View Collection",
+              "ctaUrl": "https://example.com/collections/seasonal"
+            }
+          }
+        ]
+      }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+  scripts:
+    - type: tests
+      code: |-
+        test("saves the content", () => {
+          expect(res.status).to.equal(201);
+        });
+
+settings:
+  encodeUrl: true
+
+docs: |-
+  # Save Content
+
+  Cria um conteúdo ou altera o `active` de um existente.
+
+  ## Autenticação
+
+  Herdada: token de serviço. Também aceita o cookie `ff_session`.
+
+  ## Corpo
+
+  | Campo | Tipo | Obrigatório | Regras |
+  | ----- | ---- | ----------- | ------ |
+  | `key` | string | sim | Não pode ser vazia |
+  | `value` | string | não | Valor do conteúdo |
+  | `description` | string | não | Texto livre |
+  | `active` | boolean | não | Padrão `false` |
+  | `session_strategy[]` | objeto | não | `session_id` e `response` (qualquer JSON); `default` atende as demais sessões |
+  | `balancer_strategy[]` | objeto | sim | `weight` e `response` (qualquer JSON); os pesos precisam somar 100 |
+
+  ## Regras de negócio
+
+  - Se a chave já existe, **só `active` muda**; os outros campos do corpo são ignorados. Para trocar o conteúdo, apague e crie de novo.
+  - `id` e `created_at` são gerados pelo servidor, mesmo que venham no corpo.
+
+  ## Respostas
+
+  | Status | Quando |
+  | ------ | ------ |
+  | 201 | Criado ou atualizado, sem corpo |
+  | 200 | JSON inválido: a API responde 200 com o texto `error on decode body` |
+  | 400 | `key` vazia ou pesos que não somam 100 |
+  | 401 | Sem token de serviço nem sessão válida |
+  | 500 | Falha ao gravar |
+
+  ## Efeitos colaterais
+
+  Cria ou altera o conteúdo e registra na auditoria.

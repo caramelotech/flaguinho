@@ -1,0 +1,29 @@
+info:
+  name: Feature Flags
+  type: folder
+  seq: 3
+
+request:
+  auth: inherit
+  variables:
+    - name: project
+      value: "checkout"
+      description: "Project usado nas requisições desta pasta"
+    - name: flagName
+      value: "new_checkout"
+      description: "Flag usada nas requisições desta pasta"
+    - name: sessionId
+      value: "34eec623-c9f2-494e-bf66-57a85139fd69"
+      description: "Sessão usada na avaliação das strategies"
+
+docs: |-
+  # Feature Flags
+
+  Flags liga/desliga, isoladas por project: o mesmo nome em dois projects são duas flags.
+
+  ## Regras do recurso
+
+  - Escrita e leitura administrativa usam o token de serviço; `Get Flag For SDK` só aceita o de SDK; `List Flags` aceita os dois.
+  - Com `active: false` a flag fica desligada para todos, mesmo com strategy. A strategy só é avaliada em flags ativas.
+  - Com `session_id`, só as sessões da lista recebem `true`. A lista tem prioridade sobre `percent`.
+  - Com `percent`, o resultado é estável: a mesma dupla flag e sessão sempre cai no mesmo grupo.

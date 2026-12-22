@@ -1,0 +1,52 @@
+info:
+  name: Get Me
+  type: http
+  seq: 2
+  tags:
+    - smoke
+
+http:
+  method: GET
+  url: "{{baseUrl}}/me"
+  headers:
+    - name: Cookie
+      value: "ff_session={{sessionToken}}"
+      description: "Sessão gravada por auth/Login"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        test("returns the logged user", () => {
+          expect(res.status).to.equal(200);
+          expect(res.body).to.have.property("email");
+          expect(res.body).to.not.have.property("password_hash");
+        });
+
+settings:
+  encodeUrl: true
+
+docs: |-
+  # Get Me
+
+  Retorna o usuário da sessão, incluindo `must_change_password`.
+
+  ## Autenticação
+
+  Cookie `ff_session` (rode `auth/Login` antes). Funciona mesmo com a troca de senha pendente.
+
+  ## Respostas
+
+  | Status | Quando |
+  | ------ | ------ |
+  | 200 | Usuário da sessão |
+  | 401 | Sem sessão ou sessão inválida |
+  | 404 | O usuário da sessão não existe mais |
+
+  ## Efeitos colaterais
+
+  Nenhum (somente leitura).

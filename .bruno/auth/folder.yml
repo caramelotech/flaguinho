@@ -1,0 +1,18 @@
+info:
+  name: Auth
+  type: folder
+  seq: 1
+
+request:
+  auth: inherit
+
+docs: |-
+  # Auth
+
+  Login humano (cookie `ff_session`) e troca legada de token por cookie.
+
+  ## Regras do recurso
+
+  - O `Login` guarda o JWT na variável de runtime `sessionToken`. Ele vale 24 horas; depois disso, rode o login de novo.
+  - O cookie é `Secure`. Por isso as requisições enviam o header `Cookie` explicitamente, sem depender do armazenamento de cookies em HTTP.
+  - No primeiro acesso, a conta tem `must_change_password: true` e as rotas de usuários respondem 403 até a troca da senha.

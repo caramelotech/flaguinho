@@ -1,0 +1,54 @@
+info:
+  name: Delete User
+  type: http
+  seq: 5
+  tags:
+    - destructive
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/users/{{memberEmail}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "204"
+  scripts:
+    - type: tests
+      code: |-
+        test("removes the user", () => {
+          expect(res.status).to.equal(204);
+        });
+
+settings:
+  encodeUrl: true
+
+docs: |-
+  # Delete User
+
+  Remove um usuário.
+
+  ## Autenticação
+
+  Cookie `ff_session` de um usuário `admin` com a senha inicial já trocada. O token de serviço **não** é aceito.
+
+  ## Parâmetros de caminho
+
+  | Nome | Tipo | Obrigatório | Regras |
+  | ---- | ---- | ----------- | ------ |
+  | `email` | string | sim | E-mail do usuário (`memberEmail`) |
+
+  ## Respostas
+
+  | Status | Quando |
+  | ------ | ------ |
+  | 204 | Removido (com `jsonfile`, também quando o usuário não existe) |
+  | 401 | Sem sessão ou sessão inválida |
+  | 403 | Usuário não é admin, ou a troca de senha está pendente |
+  | 409 | É o último usuário ou o último admin |
+  | 500 | Com MongoDB, usuário não existe |
+
+  ## Efeitos colaterais
+
+  **Apaga o usuário de forma definitiva.**

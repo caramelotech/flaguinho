@@ -1,0 +1,63 @@
+info:
+  name: List Flags
+  type: http
+  seq: 2
+  tags:
+    - smoke
+
+http:
+  method: GET
+  url: "{{baseUrl}}/featureflag/{{project}}/all"
+  auth:
+    type: apikey
+    key: Authorization
+    value: "{{sdkToken}}"
+    placement: header
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        test("returns the flags", () => {
+          expect(res.status).to.equal(200);
+          expect(res.body === null || Array.isArray(res.body)).to.equal(true);
+        });
+
+settings:
+  encodeUrl: true
+
+docs: |-
+  # List Flags
+
+  Lista todas as flags do project. É a rota que o SDK consulta no polling.
+
+  ## Autenticação
+
+  Token de SDK. Também aceita o token de serviço ou o cookie `ff_session`.
+
+  ## Parâmetros de caminho
+
+  | Nome | Tipo | Obrigatório | Regras |
+  | ---- | ---- | ----------- | ------ |
+  | `project` | string | sim | `^[a-z0-9][a-z0-9-]{0,63}$`, senão 400 |
+
+  ## Regras de negócio
+
+  Mostra o `active` gravado e a strategy, sem avaliá-la. A resposta é `null` quando não há flags.
+
+  ## Respostas
+
+  | Status | Quando |
+  | ------ | ------ |
+  | 200 | Lista de flags ou `null` |
+  | 400 | `project` inválido |
+  | 401 | Sem token nem sessão válida |
+  | 403 | Na sessão: sem acesso ao project ou troca de senha pendente |
+
+  ## Efeitos colaterais
+
+  Nenhum (somente leitura).

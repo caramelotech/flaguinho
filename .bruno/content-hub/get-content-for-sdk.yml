@@ -1,0 +1,56 @@
+info:
+  name: Get Content For SDK
+  type: http
+  seq: 4
+  tags:
+    - read
+
+http:
+  method: GET
+  url: "{{baseUrl}}/contenthub/sdk/{{contentKey}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        test("returns the content", () => {
+          expect(res.status).to.equal(200);
+          expect(res.body).to.have.property("key");
+        });
+
+settings:
+  encodeUrl: true
+
+docs: |-
+  # Get Content For SDK
+
+  Busca um conteúdo pela chave do caminho, sem autenticação. Não avalia as strategies: devolve o conteúdo completo.
+
+  ## Autenticação
+
+  Pública.
+
+  ## Parâmetros de caminho
+
+  | Nome | Tipo | Obrigatório | Regras |
+  | ---- | ---- | ----------- | ------ |
+  | `key` | string | sim | Chave do conteúdo |
+
+  ## Dependências
+
+  O conteúdo precisa existir: rode `Save Content` antes.
+
+  ## Respostas
+
+  | Status | Quando |
+  | ------ | ------ |
+  | 200 | Conteúdo completo, com as strategies |
+  | 404 | Conteúdo não existe |
+
+  ## Efeitos colaterais
+
+  Nenhum (somente leitura).

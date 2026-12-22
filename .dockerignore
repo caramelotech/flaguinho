@@ -27,7 +27,6 @@ example.md
 *.http
 client.http
 *_client.http
-http-client.env.json
 
 # Temporary files
 *.tmp

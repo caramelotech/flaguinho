@@ -1,0 +1,29 @@
+info:
+  name: Users
+  type: folder
+  seq: 2
+
+request:
+  auth: inherit
+  headers:
+    - name: Cookie
+      value: "ff_session={{sessionToken}}"
+      description: "Sessão gravada por auth/Login"
+  variables:
+    - name: memberEmail
+      value: "jane.doe@example.com"
+      description: "Usuário fictício usado nas requisições desta pasta"
+    - name: memberPassword
+      value: "Temp@1234"
+      description: "Senha temporária do usuário fictício"
+
+docs: |-
+  # Users
+
+  Gestão de usuários do dashboard.
+
+  ## Regras do recurso
+
+  - Só `admin` com a senha inicial já trocada. Rode `auth/Login` e, no primeiro acesso, `auth/Change Password`.
+  - `admin` acessa todos os projects; `member` só os listados em `projects`.
+  - O sistema nunca fica sem admin: remover ou rebaixar o último responde 409.

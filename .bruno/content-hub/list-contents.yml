@@ -1,0 +1,56 @@
+info:
+  name: List Contents
+  type: http
+  seq: 1
+  tags:
+    - smoke
+
+http:
+  method: GET
+  url: "{{baseUrl}}/contenthubs"
+  auth:
+    type: apikey
+    key: Authorization
+    value: "{{sdkToken}}"
+    placement: header
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        test("returns the contents", () => {
+          expect(res.status).to.equal(200);
+          expect(res.body === null || Array.isArray(res.body)).to.equal(true);
+        });
+
+settings:
+  encodeUrl: true
+
+docs: |-
+  # List Contents
+
+  Lista todos os conteúdos.
+
+  ## Autenticação
+
+  Token de SDK. Também aceita o token de serviço ou o cookie `ff_session`.
+
+  ## Regras de negócio
+
+  A resposta é `null` quando não há conteúdos.
+
+  ## Respostas
+
+  | Status | Quando |
+  | ------ | ------ |
+  | 200 | Lista de conteúdos ou `null` |
+  | 401 | Sem token nem sessão válida |
+  | 404 | Falha ao ler o repositório |
+
+  ## Efeitos colaterais
+
+  Nenhum (somente leitura).

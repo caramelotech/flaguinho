@@ -1,0 +1,72 @@
+info:
+  name: Update User Access
+  type: http
+  seq: 3
+  tags:
+    - write
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/users/{{memberEmail}}"
+  body:
+    type: json
+    data: |-
+      {
+        "role": "member",
+        "projects": [
+          "checkout",
+          "billing"
+        ]
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "204"
+  scripts:
+    - type: tests
+      code: |-
+        test("updates the access", () => {
+          expect(res.status).to.equal(204);
+        });
+
+settings:
+  encodeUrl: true
+
+docs: |-
+  # Update User Access
+
+  Substitui o papel e os projects de um usuário.
+
+  ## Autenticação
+
+  Cookie `ff_session` de um usuário `admin` com a senha inicial já trocada. O token de serviço **não** é aceito.
+
+  ## Parâmetros de caminho
+
+  | Nome | Tipo | Obrigatório | Regras |
+  | ---- | ---- | ----------- | ------ |
+  | `email` | string | sim | E-mail do usuário (`memberEmail`) |
+
+  ## Corpo
+
+  | Campo | Tipo | Obrigatório | Regras |
+  | ----- | ---- | ----------- | ------ |
+  | `role` | enum | sim | `member` ou `admin` |
+  | `projects` | string[] | não | Substitui a lista inteira; omitir o campo limpa os acessos |
+
+  ## Respostas
+
+  | Status | Quando |
+  | ------ | ------ |
+  | 204 | Atualizado |
+  | 400 | JSON inválido ou `role` desconhecido |
+  | 401 | Sem sessão ou sessão inválida |
+  | 403 | Usuário não é admin, ou a troca de senha está pendente |
+  | 404 | Usuário não existe |
+  | 409 | Rebaixaria o último admin |
+
+  ## Efeitos colaterais
+
+  Altera papel e projects do usuário. Idempotente.

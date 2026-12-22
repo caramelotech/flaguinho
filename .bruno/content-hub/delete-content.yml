@@ -1,0 +1,59 @@
+info:
+  name: Delete Content
+  type: http
+  seq: 5
+  tags:
+    - destructive
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/contenthub/{{contentKey}}?key={{contentKey}}"
+  params:
+    - name: key
+      value: "{{contentKey}}"
+      type: query
+      description: "Chave lida pela API; a do caminho é ignorada"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        test("removes the content", () => {
+          expect(res.status).to.equal(200);
+        });
+
+settings:
+  encodeUrl: true
+
+docs: |-
+  # Delete Content
+
+  Remove um conteúdo.
+
+  ## Autenticação
+
+  Herdada: token de serviço. Também aceita o cookie `ff_session`.
+
+  ## Query
+
+  | Nome | Tipo | Obrigatório | Regras |
+  | ---- | ---- | ----------- | ------ |
+  | `key` | string | sim | Chave do conteúdo; a do caminho é ignorada |
+
+  ## Respostas
+
+  | Status | Quando |
+  | ------ | ------ |
+  | 200 | Removido (com `jsonfile`, também quando o conteúdo não existe) |
+  | 400 | `key` ausente na query |
+  | 401 | Sem token de serviço nem sessão válida |
+  | 500 | Com MongoDB, conteúdo não existe |
+
+  ## Efeitos colaterais
+
+  **Apaga o conteúdo de forma definitiva** e registra na auditoria.

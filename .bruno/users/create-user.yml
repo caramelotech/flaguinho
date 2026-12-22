@@ -1,0 +1,68 @@
+info:
+  name: Create User
+  type: http
+  seq: 2
+  tags:
+    - write
+
+http:
+  method: POST
+  url: "{{baseUrl}}/users"
+  body:
+    type: json
+    data: |-
+      {
+        "email": "{{memberEmail}}",
+        "password": "{{memberPassword}}",
+        "role": "member",
+        "projects": [
+          "checkout"
+        ]
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+  scripts:
+    - type: tests
+      code: |-
+        test("creates the user", () => {
+          expect(res.status).to.equal(201);
+        });
+
+settings:
+  encodeUrl: true
+
+docs: |-
+  # Create User
+
+  Cria um usuário com senha temporária.
+
+  ## Autenticação
+
+  Cookie `ff_session` de um usuário `admin` com a senha inicial já trocada. O token de serviço **não** é aceito.
+
+  ## Corpo
+
+  | Campo | Tipo | Obrigatório | Regras |
+  | ----- | ---- | ----------- | ------ |
+  | `email` | string | sim | Único; o formato não é validado |
+  | `password` | string | sim | Não pode ser vazia; as regras de senha forte não se aplicam aqui |
+  | `role` | enum | não | `member` (padrão) ou `admin` |
+  | `projects` | string[] | não | Projects liberados; só importa para `member` |
+
+  ## Respostas
+
+  | Status | Quando |
+  | ------ | ------ |
+  | 201 | Criado, sem corpo |
+  | 400 | JSON inválido, `email` ou `password` vazios, ou `role` desconhecido |
+  | 401 | Sem sessão ou sessão inválida |
+  | 403 | Usuário não é admin, ou a troca de senha está pendente |
+  | 409 | E-mail já cadastrado |
+
+  ## Efeitos colaterais
+
+  Cria o usuário com `must_change_password: true`. Repetir a chamada responde 409.
