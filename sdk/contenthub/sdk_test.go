@@ -551,7 +551,7 @@ func TestContenthubSDK_Token(t *testing.T) {
 	}
 }
 
-func TestContenthubSDK_ListennerRecoversAndServesConcurrently(t *testing.T) {
+func TestContenthubSDK_ListenRecoversAndServesConcurrently(t *testing.T) {
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if calls.Add(1) == 1 {
@@ -566,8 +566,7 @@ func TestContenthubSDK_ListennerRecoversAndServesConcurrently(t *testing.T) {
 	sdk := NewContenthubSDK(server.URL).WithEventualConsistency(time.Millisecond)
 	done := make(chan error, 1)
 	go func() {
-		_, err := sdk.Listenner(ctx)
-		done <- err
+		done <- sdk.Listen(ctx)
 	}()
 
 	// Reads run while the refresh replaces the cache: the race detector checks both.
@@ -587,6 +586,6 @@ func TestContenthubSDK_ListennerRecoversAndServesConcurrently(t *testing.T) {
 	}
 	cancel()
 	if err := <-done; err != nil {
-		t.Errorf("Listenner() = %v, want nil after cancel", err)
+		t.Errorf("Listen() = %v, want nil after cancel", err)
 	}
 }

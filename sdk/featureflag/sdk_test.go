@@ -794,7 +794,7 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-func TestFeatureFlagSDK_ListennerRefresh(t *testing.T) {
+func TestFeatureFlagSDK_ListenRefresh(t *testing.T) {
 	const initial = `[{"flag_name":"a","active":true},{"flag_name":"b","active":true}]`
 
 	tests := []struct {
@@ -819,7 +819,7 @@ func TestFeatureFlagSDK_ListennerRefresh(t *testing.T) {
 					return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body))}, nil
 				})
 
-				go sdk.Listenner(t.Context())
+				go sdk.Listen(t.Context())
 				synctest.Wait()
 				if !sdk.GetFeatureFlag("a").Val() {
 					t.Fatal("initial load: flag a should be on")
@@ -835,5 +835,26 @@ func TestFeatureFlagSDK_ListennerRefresh(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+func TestFeatureFlagSDK_ListennerKeepsWorking(t *testing.T) {
+	status := http.StatusUnauthorized
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(status)
+		io.WriteString(w, `[{"flag_name":"a","active":true}]`)
+	}))
+	defer server.Close()
+
+	if sdk, err := NewFeatureFlagSDK(server.URL, "checkout").Listenner(t.Context()); sdk != nil || err == nil {
+		t.Errorf("invalid token: got (%v, %v), want an error", sdk, err)
+	}
+
+	status = http.StatusOK
+	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	defer cancel()
+	sdk, err := NewFeatureFlagSDK(server.URL, "checkout").Listenner(ctx)
+	if err != nil || !sdk.GetFeatureFlag("a").Val() {
+		t.Errorf("after cancel: got (%v, %v), want the loaded SDK", sdk, err)
 	}
 }

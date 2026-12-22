@@ -2,14 +2,6 @@ module github.com/caramelotech/flaguinho
 
 go 1.27.5
 
-require github.com/google/uuid v1.6.0
-
-require (
-	github.com/golang/mock v1.6.0
-	github.com/ilyakaznacheev/cleanenv v1.5.0
-	go.mongodb.org/mongo-driver v1.17.7
-)
-
 require (
 	github.com/BurntSushi/toml v1.2.1 // indirect
 	github.com/golang/snappy v0.0.4 // indirect
@@ -27,6 +19,13 @@ require (
 )
 
 require (
+	github.com/caramelotech/flaguinho/sdk v0.1.0
 	github.com/golang-jwt/jwt/v5 v5.2.2
+	github.com/golang/mock v1.6.0
+	github.com/google/uuid v1.6.0
+	github.com/ilyakaznacheev/cleanenv v1.5.0
+	go.mongodb.org/mongo-driver v1.17.7
 	golang.org/x/crypto v0.26.0
 )
+
+replace github.com/caramelotech/flaguinho/sdk => ./sdk

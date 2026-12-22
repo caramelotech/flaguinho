@@ -45,3 +45,19 @@ func TestRetry(t *testing.T) {
 		})
 	})
 }
+
+func TestEvery(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute+time.Second)
+		defer cancel()
+
+		calls := 0
+		Every(ctx, time.Minute, func() error {
+			calls++
+			return errors.New("server down")
+		})
+		if calls != 3 {
+			t.Errorf("refresh ran %d times in 3 minutes, want 3 despite the errors", calls)
+		}
+	})
+}

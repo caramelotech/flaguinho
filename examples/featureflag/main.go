@@ -1,4 +1,3 @@
-// Exemplo de uso do SDK de feature flags. Veja examples/README.md.
 package main
 
 import (
@@ -11,14 +10,15 @@ import (
 	"github.com/caramelotech/flaguinho/sdk/featureflag"
 )
 
+const sdkClientToken = "sdk"
+
 func main() {
 	flags := featureflag.NewFeatureFlagSDK("http://localhost:3000", "checkout").
-		WithToken("sdk"). // SDK_CLIENT_AT
+		WithToken(sdkClientToken).
 		WithEventualConsistency(5 * time.Second)
 
-	// Listenner bloqueia enquanto atualiza o cache, por isso roda em uma goroutine.
 	go func() {
-		if _, err := flags.Listenner(context.Background()); err != nil {
+		if err := flags.Listen(context.Background()); err != nil {
 			log.Printf("flags sem atualização, usando os valores padrão: %v", err)
 		}
 	}()

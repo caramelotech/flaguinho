@@ -1,4 +1,3 @@
-// Exemplo de uso do SDK do Content Hub. Veja examples/README.md.
 package main
 
 import (
@@ -10,14 +9,15 @@ import (
 	"github.com/caramelotech/flaguinho/sdk/contenthub"
 )
 
+const sdkClientToken = "sdk"
+
 func main() {
 	hub := contenthub.NewContenthubSDK("http://localhost:3000").
-		WithToken("sdk"). // SDK_CLIENT_AT
+		WithToken(sdkClientToken).
 		WithEventualConsistency(5 * time.Second)
 
-	// Listenner bloqueia enquanto atualiza o cache, por isso roda em uma goroutine.
 	go func() {
-		if _, err := hub.Listenner(context.Background()); err != nil {
+		if err := hub.Listen(context.Background()); err != nil {
 			log.Printf("conteúdos sem atualização: %v", err)
 		}
 	}()

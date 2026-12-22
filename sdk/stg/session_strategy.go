@@ -14,19 +14,12 @@ type SessionsStrategies []SessionStrategy
 var ErrInvalidSessionStrategy = errors.New("required default session strategy")
 
 func (bs *SessionsStrategies) Validate() error {
-
-	allReadyExistDefault := false
 	for _, strategy := range *bs {
 		if strategy.SessionID == "default" {
-			allReadyExistDefault = true
+			return nil
 		}
 	}
-
-	if allReadyExistDefault {
-		return ErrInvalidSessionStrategy
-	}
-
-	return nil
+	return ErrInvalidSessionStrategy
 }
 
 func (bs SessionsStrategies) Val(sessionID string) any {

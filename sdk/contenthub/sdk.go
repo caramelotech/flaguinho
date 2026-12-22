@@ -18,60 +18,61 @@ type ContenthubSDK struct {
 	client    *http.Client
 	ffDefault Value
 
-	sleeper time.Duration
+	refreshInterval time.Duration
 
-	// mu protege db e os contadores do balanceador, que mudam a cada leitura.
-	mu sync.Mutex
-	db map[string]Content
+	dbAndBalancerCounters sync.Mutex
+	db                    map[string]Content
 }
 
 func NewContenthubSDK(hostFF string) *ContenthubSDK {
-	sdk := &ContenthubSDK{client: &http.Client{Timeout: poll.RequestTimeout}, host: hostFF, sleeper: time.Second * 60}
-	return sdk
+	return &ContenthubSDK{
+		client:          &http.Client{Timeout: poll.RequestTimeout},
+		host:            hostFF,
+		refreshInterval: poll.DefaultInterval,
+	}
 }
 
 func (c *ContenthubSDK) storeContents(contents map[string]Content) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	c.dbAndBalancerCounters.Lock()
+	defer c.dbAndBalancerCounters.Unlock()
 	c.db = contents
 }
 
-func (c *ContenthubSDK) WithEventualConsistency(time time.Duration) *ContenthubSDK {
-	c.sleeper = time
+func (c *ContenthubSDK) WithEventualConsistency(interval time.Duration) *ContenthubSDK {
+	c.refreshInterval = interval
 	return c
 }
 
-// WithToken define o token (SDK_CLIENT_AT do servidor) enviado no header
-// Authorization ao buscar os conteúdos.
-func (c *ContenthubSDK) WithToken(token string) *ContenthubSDK {
-	c.token = token
+func (c *ContenthubSDK) WithToken(sdkClientToken string) *ContenthubSDK {
+	c.token = sdkClientToken
 	return c
 }
 
-// Listenner carrega os conteúdos na inicialização e mantém o cache em memória
-// atualizado via polling periódico (WithEventualConsistency define o intervalo).
-// A chamada bloqueia até o contexto ser cancelado, então normalmente é executada
-// em uma goroutine. Se o servidor estiver fora do ar na inicialização, a carga é
-// repetida com backoff; erros do cliente (ex.: token inválido) retornam imediatamente.
-//
-// O cache tem consistência eventual: para o valor mais recente, consulte
-// GET /contenthub/sdk/{key} no servidor.
-func (c *ContenthubSDK) Listenner(ctx context.Context) (*ContenthubSDK, error) {
-	err := poll.Retry(ctx, func() error {
-		contents, err := c.getAllContents(ctx)
-		if err == nil {
-			c.storeContents(contents)
-		}
+// Listen keeps the contents in memory up to date and blocks until ctx is cancelled.
+func (c *ContenthubSDK) Listen(ctx context.Context) error {
+	if err := poll.Retry(ctx, func() error { return c.refreshContents(ctx) }); err != nil {
 		return err
-	})
-	if err != nil {
-		return nil, err
 	}
 
-	// Polling bloqueante até o contexto ser cancelado.
-	c.refresh(ctx)
+	poll.Every(ctx, c.refreshInterval, func() error { return c.refreshContents(ctx) })
+	return nil
+}
 
+// Deprecated: use Listen.
+func (c *ContenthubSDK) Listenner(ctx context.Context) (*ContenthubSDK, error) {
+	if err := c.Listen(ctx); err != nil {
+		return nil, err
+	}
 	return c, nil
+}
+
+func (c *ContenthubSDK) refreshContents(ctx context.Context) error {
+	contents, err := c.getAllContents(ctx)
+	if err != nil {
+		return err
+	}
+	c.storeContents(contents)
+	return nil
 }
 
 type Result struct {
@@ -96,8 +97,8 @@ func (fr Result) DecodeJson(value any) error {
 }
 
 func (c *ContenthubSDK) Content(key string, sessionID ...string) Result {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	c.dbAndBalancerCounters.Lock()
+	defer c.dbAndBalancerCounters.Unlock()
 
 	content, ok := c.db[key]
 
@@ -152,28 +153,4 @@ func (c *ContenthubSDK) getAllContents(ctx context.Context) (map[string]Content,
 	}
 
 	return output, nil
-}
-
-func (c *ContenthubSDK) refresh(ctx context.Context) {
-	ticker := time.NewTicker(c.sleeper)
-	defer ticker.Stop()
-
-	fmt.Printf("🔄 Refresh iniciado - atualizando contents a cada %v\n", c.sleeper)
-
-	for {
-		select {
-		case <-ctx.Done():
-			fmt.Println("🛑 Refresh encerrado")
-			return
-		case <-ticker.C:
-			contents, err := c.getAllContents(ctx)
-			if err != nil {
-				fmt.Printf("error on refresh contents: %v\n", err)
-				continue
-			}
-
-			c.storeContents(contents)
-			fmt.Println("✅ Contents atualizados via refresh")
-		}
-	}
 }

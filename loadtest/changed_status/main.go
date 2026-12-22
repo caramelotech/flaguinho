@@ -87,8 +87,7 @@ func main() {
 	ff := featureflag.NewFeatureFlagSDK(serverURL, "loadtest").WithToken("sdk") // SDK_CLIENT_AT
 
 	go func() {
-		_, err := ff.Listenner(ctx)
-		if err != nil {
+		if err := ff.Listen(ctx); err != nil {
 			panic(err)
 		}
 	}()
