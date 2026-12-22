@@ -1,0 +1,36 @@
+info:
+  name: Get Metrics
+  type: http
+  seq: 2
+  tags:
+    - smoke
+
+http:
+  method: GET
+  url: "{{baseUrl}}/metrics"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+
+settings:
+  encodeUrl: true
+
+docs: |-
+  # Get Metrics
+
+  Métricas em JSON (`expvar`): `http_requests_total` e `http_request_duration_ms_total` por rota e status, e o uso de memória.
+
+  ## Autenticação
+
+  Herdada: token de serviço. Também aceita o cookie `ff_session`.
+
+  ## Respostas
+
+  | Status | Quando |
+  | ------ | ------ |
+  | 200 | Métricas |
+  | 401 | Sem token de serviço nem sessão válida |

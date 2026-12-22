@@ -49,7 +49,7 @@ docs: |-
   | 400 | `project` inválido |
   | 401 | Sem token de serviço nem sessão válida |
   | 403 | Na sessão: sem acesso ao project ou troca de senha pendente |
-  | 500 | Com MongoDB, flag não existe |
+  | 404 | Com MongoDB, flag não existe |
 
   ## Efeitos colaterais
 

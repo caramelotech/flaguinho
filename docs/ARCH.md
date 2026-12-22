@@ -36,6 +36,9 @@ The main HTTP server that exposes REST API endpoints for managing feature flags 
 - CRUD operations for feature flags
 - Authentication and authorization
 - Communication with MongoDB
+- `GET /ping` (liveness), `GET /ready` (readiness, pings MongoDB) and `GET /metrics` (service token or login; `expvar` JSON with request count and total duration by route and status)
+
+Every route also answers under `/v1` (e.g. `/v1/featureflag/{project}/all`). The unversioned paths remain for SDKs already released.
 
 ### SDK
 Client library that applications integrate to consume feature flags. Features include:

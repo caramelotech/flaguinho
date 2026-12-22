@@ -13,10 +13,10 @@ request:
 docs: |-
   # Content Hub
 
-  Conteúdo dinâmico com consistência forte. Não é separado por project.
+  Conteúdo dinâmico com consistência forte na API. Não é separado por project.
 
   ## Regras do recurso
 
   - A listagem fica em `/contenthubs`, no plural.
-  - `GET` e `DELETE /contenthub/{key}` leem a chave da query `?key=` e ignoram a do caminho. Só `/contenthub/sdk/{key}` usa o caminho.
-  - `/contenthub/sdk/{key}` é pública.
+  - `GET` e `DELETE /contenthub/{key}` leem a chave do caminho. O formato antigo, `?key=`, ainda é aceito e tem prioridade.
+  - `/contenthub/sdk/{key}` e a listagem aceitam o token de SDK.

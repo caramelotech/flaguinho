@@ -2,10 +2,13 @@
 ## Content Hub
 
 > **Modelo CP (strong consistency).** Diferente do Feature Flag, o Content Hub
-> **não** é escopado por `project` e serve sempre o valor mais recente. O
-> header `Authorization` recebe o valor cru do token: `SERVICE_CLIENT_AT` em todas
-> as rotas administrativas; `SDK_CLIENT_AT` só na listagem. `/contenthub/sdk/{key}`
-> não exige token.
+> **não** é escopado por `project`, e a API serve sempre o valor mais recente.
+> **O SDK Go é a exceção:** ele lê de um cache atualizado por polling, com
+> consistência eventual. Quando precisar do valor mais recente, chame
+> `GET /contenthub/sdk/{key}`.
+>
+> O header `Authorization` recebe o valor cru do token: `SERVICE_CLIENT_AT` em todas
+> as rotas; `SDK_CLIENT_AT` só na listagem e em `/contenthub/sdk/{key}`.
 
 ### Rotas
 
@@ -13,16 +16,13 @@
 |---|---|---|
 | `PATCH /contenthub` | Cria/atualiza um conteúdo | body (`key`) |
 | `GET /contenthubs` | Lista todos os conteúdos | — |
-| `GET /contenthub/{key}` | Busca um conteúdo | **query `?key=`** |
+| `GET /contenthub/{key}` | Busca um conteúdo | path `{key}` |
 | `GET /contenthub/sdk/{key}` | Leitura via SDK | path `{key}` |
-| `DELETE /contenthub/{key}` | Remove um conteúdo | **query `?key=`** |
+| `DELETE /contenthub/{key}` | Remove um conteúdo | path `{key}` |
 
-> ⚠️ Atenção às inconsistências reais da API atual:
 > - A lista fica em `/contenthub`**s** (plural), não `/contenthub`.
-> - `GET /contenthub/{key}` e `DELETE /contenthub/{key}` ignoram o segmento do
->   path e leem a chave do query param `?key=`. O segmento precisa existir só
->   para casar a rota (ex.: `GET /contenthub/x?key=homepage_banner`). Apenas
->   `/contenthub/sdk/{key}` usa o valor do path.
+> - `GET` e `DELETE /contenthub/{key}` ainda aceitam o formato antigo, com a chave
+>   em `?key=`. Se presente, ele tem prioridade sobre o path.
 
 ### Creating a Content Hub
 
@@ -128,15 +128,16 @@ curl -X PATCH http://localhost:3000/contenthub \
 curl http://localhost:3000/contenthubs \
   -H "Authorization: sdk"
 
-# Busca um conteúdo (a chave vem do query ?key=)
-curl "http://localhost:3000/contenthub/homepage_banner?key=homepage_banner" \
+# Busca um conteúdo
+curl http://localhost:3000/contenthub/homepage_banner \
   -H "Authorization: service"
 
-# Leitura via SDK (a chave vem do path)
-curl http://localhost:3000/contenthub/sdk/homepage_banner
+# Leitura com o token do SDK
+curl http://localhost:3000/contenthub/sdk/homepage_banner \
+  -H "Authorization: sdk"
 
-# Remove um conteúdo (a chave vem do query ?key=)
-curl -X DELETE "http://localhost:3000/contenthub/homepage_banner?key=homepage_banner" \
+# Remove um conteúdo
+curl -X DELETE http://localhost:3000/contenthub/homepage_banner \
   -H "Authorization: service"
 ```
 
@@ -145,7 +146,8 @@ curl -X DELETE "http://localhost:3000/contenthub/homepage_banner?key=homepage_ba
 O SDK é instanciado apenas com o `host` (não há `project` no Content Hub). Ele
 carrega todos os conteúdos na inicialização via `/contenthubs` e mantém o cache
 atualizado via polling periódico (`WithEventualConsistency` define o intervalo).
-Não há SSE.
+Não há SSE. Se o servidor estiver fora do ar na inicialização, a carga é repetida
+com backoff.
 
 ```go
 package main

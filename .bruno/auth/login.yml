@@ -65,6 +65,7 @@ docs: |-
   | 204 | Autenticado; devolve o cookie `ff_session` |
   | 400 | JSON inválido |
   | 401 | E-mail ou senha incorretos (não diz qual) |
+  | 429 | Mais de 5 tentativas em 1 minuto para o mesmo IP e e-mail |
 
   ## Efeitos colaterais
 

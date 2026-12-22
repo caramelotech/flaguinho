@@ -1,6 +1,6 @@
 # Flaguinho - Collection do Bruno
 
-Requisições da API do Flaguinho para desenvolvimento e testes manuais, nas pastas `auth`, `users`, `feature-flags` e `content-hub`.
+Requisições da API do Flaguinho para desenvolvimento e testes manuais, nas pastas `auth`, `users`, `feature-flags`, `content-hub` e `health`.
 
 ## Pré-requisitos
 

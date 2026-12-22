@@ -47,7 +47,7 @@ docs: |-
   | 401 | Sem sessão ou sessão inválida |
   | 403 | Usuário não é admin, ou a troca de senha está pendente |
   | 409 | É o último usuário ou o último admin |
-  | 500 | Com MongoDB, usuário não existe |
+  | 404 | Com MongoDB, usuário não existe |
 
   ## Efeitos colaterais
 

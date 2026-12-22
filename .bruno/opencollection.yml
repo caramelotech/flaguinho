@@ -28,7 +28,9 @@ docs:
     - `Authorization` recebe o valor **cru** do token, sem o prefixo `Bearer`.
     - A collection envia o token de serviço por padrão. As rotas de SDK usam `sdkToken`, e as de usuários usam o cookie `ff_session`.
     - Erros vêm como texto simples ou sem corpo, não como JSON.
-    - Não há paginação nem rate limit no código.
+    - Não há paginação. Só o login tem limite de tentativas (429).
+    - Corpos acima de 1 MiB recebem 413. Falhas internas recebem 500 com mensagem genérica.
+    - Todas as rotas também respondem sob `/v1`.
 
     ## Ordem de uso
 

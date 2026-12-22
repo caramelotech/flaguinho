@@ -1,0 +1,12 @@
+info:
+  name: Health
+  type: folder
+  seq: 5
+
+request:
+  auth: inherit
+
+docs: |-
+  # Health
+
+  Estado e métricas do servidor. `/ping` diz só que o processo responde; `/ready` também verifica o banco.

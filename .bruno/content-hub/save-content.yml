@@ -109,7 +109,7 @@ docs: |-
   | ------ | ------ |
   | 201 | Criado ou atualizado, sem corpo |
   | 200 | JSON inválido: a API responde 200 com o texto `error on decode body` |
-  | 400 | `key` vazia ou pesos que não somam 100 |
+  | 400 | JSON inválido, `key` vazia ou pesos que não somam 100 |
   | 401 | Sem token de serviço nem sessão válida |
   | 500 | Falha ao gravar |
 

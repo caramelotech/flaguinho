@@ -8,6 +8,11 @@ info:
 http:
   method: GET
   url: "{{baseUrl}}/contenthub/sdk/{{contentKey}}"
+  auth:
+    type: apikey
+    key: Authorization
+    value: "{{sdkToken}}"
+    placement: header
 
 runtime:
   assertions:
@@ -28,11 +33,11 @@ settings:
 docs: |-
   # Get Content For SDK
 
-  Busca um conteúdo pela chave do caminho, sem autenticação. Não avalia as strategies: devolve o conteúdo completo.
+  Busca um conteúdo pela chave do caminho. Não avalia as strategies: devolve o conteúdo completo.
 
   ## Autenticação
 
-  Pública.
+  Token de SDK. Também aceita o token de serviço ou o cookie `ff_session`.
 
   ## Parâmetros de caminho
 
@@ -49,6 +54,7 @@ docs: |-
   | Status | Quando |
   | ------ | ------ |
   | 200 | Conteúdo completo, com as strategies |
+  | 401 | Sem token nem sessão válida |
   | 404 | Conteúdo não existe |
 
   ## Efeitos colaterais

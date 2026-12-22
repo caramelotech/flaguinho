@@ -76,7 +76,7 @@
               <tr>
                 <td><code>GET /contenthub/{key}</code></td>
                 <td>Busca um conteúdo</td>
-                <td>query <code>?key=</code></td>
+                <td>path</td>
               </tr>
               <tr>
                 <td><code>GET /contenthub/sdk/{key}</code></td>
@@ -86,7 +86,7 @@
               <tr>
                 <td><code>DELETE /contenthub/{key}</code></td>
                 <td>Remove</td>
-                <td>query <code>?key=</code></td>
+                <td>path</td>
               </tr>
             </tbody>
           </table>
@@ -94,13 +94,13 @@
 
         <div class="callout">
           <strong>Autenticação:</strong> envie <code>Authorization</code> com o valor de <code>SERVICE_CLIENT_AT</code>
-          (<code>service</code> nos exemplos). A lista também aceita <code>SDK_CLIENT_AT</code> (<code>sdk</code>), e
-          <code>/contenthub/sdk/{key}</code> não exige token.
+          (<code>service</code> nos exemplos). A lista e
+          <code>/contenthub/sdk/{key}</code> também aceitam <code>SDK_CLIENT_AT</code> (<code>sdk</code>).
         </div>
 
         <div class="callout callout--warn">
-          <strong>Atenção:</strong> a lista usa <code>/contenthubs</code> (plural). Em GET/DELETE a chave vem do
-          query <code>?key=</code> — o segmento do path precisa existir só para casar a rota.
+          <strong>Atenção:</strong> a lista usa <code>/contenthubs</code> (plural). GET/DELETE ainda
+          aceitam a chave no formato antigo, em <code>?key=</code>.
         </div>
 
         <h2>Criar conteúdo com estratégias</h2>
@@ -143,7 +143,8 @@
         </div>
 
         <h2>SDK</h2>
-        <p>Instancie só com o <code>host</code>. O listener carrega <code>/contenthubs</code> e faz polling.</p>
+        <p>Instancie só com o <code>host</code>. O listener carrega <code>/contenthubs</code> e faz polling, então o
+          cache tem consistência eventual. Para o valor mais recente, chame <code>/contenthub/sdk/{key}</code>.</p>
         <div class="code">
           <div class="code__bar"><span>Go</span></div>
           <pre>hub := contenthub.NewContenthubSDK(<span class="tok-str">"http://localhost:3000"</span>).
@@ -160,12 +161,13 @@ personalized, _ := hub.Content(<span class="tok-str">"homepage_banner"</span>, s
           <pre>curl http://localhost:3000/contenthubs \
   -H <span class="tok-str">"Authorization: sdk"</span>
 
-curl <span class="tok-str">"http://localhost:3000/contenthub/x?key=homepage_banner"</span> \
+curl http://localhost:3000/contenthub/homepage_banner \
   -H <span class="tok-str">"Authorization: service"</span>
 
-curl http://localhost:3000/contenthub/sdk/homepage_banner
+curl http://localhost:3000/contenthub/sdk/homepage_banner \
+  -H <span class="tok-str">"Authorization: sdk"</span>
 
-curl -X DELETE <span class="tok-str">"http://localhost:3000/contenthub/x?key=homepage_banner"</span> \
+curl -X DELETE http://localhost:3000/contenthub/homepage_banner \
   -H <span class="tok-str">"Authorization: service"</span></pre>
         </div>
       </main>

@@ -42,6 +42,8 @@ export ADMIN_USERS="admin@example.com:<hash bcrypt>"
 
 `SERVICE_CLIENT_AT` escreve e administra; `SDK_CLIENT_AT` só lê, e é o token que o SDK recebe em `WithToken`.
 
+Opcionais: `PORT` (padrão `3000`) e `REPOSITORY_TYPE` (`jsonfile`, o padrão, ou `mongodb`; outro valor impede a inicialização).
+
 > 💡 **Dica:** Se você utiliza [direnv](https://direnv.net/), basta copiar o conteúdo para o arquivo `.envrc` e executar `direnv allow`.
 
 ### 2. Iniciar o serviço com Docker

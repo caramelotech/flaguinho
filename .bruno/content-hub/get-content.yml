@@ -7,12 +7,7 @@ info:
 
 http:
   method: GET
-  url: "{{baseUrl}}/contenthub/{{contentKey}}?key={{contentKey}}"
-  params:
-    - name: key
-      value: "{{contentKey}}"
-      type: query
-      description: "Chave lida pela API; a do caminho é ignorada"
+  url: "{{baseUrl}}/contenthub/{{contentKey}}"
   auth: inherit
 
 runtime:
@@ -40,11 +35,11 @@ docs: |-
 
   Herdada: token de serviço. Também aceita o cookie `ff_session`.
 
-  ## Query
+  ## Parâmetros de caminho
 
   | Nome | Tipo | Obrigatório | Regras |
   | ---- | ---- | ----------- | ------ |
-  | `key` | string | sim | Chave do conteúdo; a do caminho é ignorada |
+  | `key` | string | sim | Chave do conteúdo |
 
   ## Dependências
 
@@ -55,7 +50,6 @@ docs: |-
   | Status | Quando |
   | ------ | ------ |
   | 200 | Conteúdo completo, com as strategies |
-  | 400 | `key` ausente na query |
   | 401 | Sem token de serviço nem sessão válida |
   | 404 | Conteúdo não existe |
 

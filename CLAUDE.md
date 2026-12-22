@@ -7,14 +7,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Flaguinho is a feature-flag / feature-toggle service written in Go (stdlib `net/http`). It exposes two independent domains with different CAP trade-offs:
 
 - **Feature Flag (AP)** — SDK caches flags in memory and refreshes them via periodic HTTP polling; the app always gets an answer even during network failures (eventual consistency).
-- **Content Hub (CP)** — dynamic content served with strong consistency (always the freshest value).
+- **Content Hub (CP)** — dynamic content served by the API with strong consistency (always the freshest value). The Go SDK polls into a cache, so its reads are eventually consistent.
 
 The repo ships both the **server** (`cmd/`, `internal/`) and the **client SDKs** (`sdk/`) that applications import via `go get github.com/caramelotech/flaguinho`.
 
 ## Commands
 
 ```sh
-go run ./cmd                 # run the server (listens on :3000)
+go run ./cmd                 # run the server (listens on :3000, or PORT)
 go build -v ./...            # build everything
 go test ./... --race         # full test suite (matches CI)
 go test ./internal/featureflag -run TestName   # single package / single test
@@ -29,16 +29,18 @@ CI (`.github/workflows/ci.yml`, Go version from `go.mod`) runs on pull requests 
 ## Runtime prerequisites & gotchas
 
 - **Required env vars** (validated by `cleanenv` in `internal/env/env.go`, `env-required`): `SECRET_KEY`, `SERVICE_CLIENT_AT`, `SDK_CLIENT_AT`. The server `log.Fatal`s at startup if any is missing. Note the README's `.env` sample omits the first two — `docker-compose.yml` supplies all of them.
-- **`REPOSITORY_TYPE`** selects the persistence backend: `jsonfile` (default in code) writes to `data/*.json` under the CWD (git-ignored; files left in the CWD by older versions are moved there at startup); `mongodb` (used by docker-compose) requires `MONGODB_URI` and `MONGODB_NAME`. The check in `main.go` treats any value other than `"jsonfile"` as MongoDB.
+- **`REPOSITORY_TYPE`** selects the persistence backend: `jsonfile` (default in code) writes to `data/*.json` under the CWD (git-ignored; files left in the CWD by older versions are moved there at startup); `mongodb` (used by docker-compose) requires `MONGODB_URI` and `MONGODB_NAME`. Any other value stops the startup.
 - **Auth middleware is currently disabled at the top level.** `main.go` wraps every route with `middlewares.Logger` only (the `middlewares.Authorization` line is commented out). Per-route auth still applies where handlers wrap themselves — see below.
 
 ## Architecture
 
 Request flow: `cmd/main.go` → `internal/app.NewHandlers` merges route maps from each domain → routes registered on a single `http.ServeMux` using Go 1.22 method+path patterns (e.g. `PATCH /featureflag/{project}`, `GET /featureflag/{project}/sdk/{key}`).
 
+Every route is also served under `/v1`. `internal/health` owns `/ping`, `/ready` and `/metrics` (`expvar`, fed by `middlewares.Logger`).
+
 Each domain (`internal/featureflag`, `internal/contenthub`) follows the same layering:
 
-- `*_handle.go` — HTTP handlers; owns its route table and URL prefix. Admin routes in both domains are wrapped with `middlewares.RequireServiceOrLogin`, except the two listings the SDKs poll (`GET /featureflag/{project}/all`, `GET /contenthubs`), which use `middlewares.RequireReaderOrLogin` to also accept `SDK_CLIENT_AT`; only the flag SDK route (`/featureflag/{project}/sdk/{key}`) uses `middlewares.Authorization` + `middlewares.CheckPermission(...)`.
+- `*_handle.go` — HTTP handlers; owns its route table and URL prefix. Admin routes in both domains are wrapped with `middlewares.RequireServiceOrLogin`, except the routes the SDKs read (`GET /featureflag/{project}/all`, `GET /contenthubs`, `GET /contenthub/sdk/{key}`), which use `middlewares.RequireReaderOrLogin` to also accept `SDK_CLIENT_AT`; only the flag SDK route (`/featureflag/{project}/sdk/{key}`) uses `middlewares.Authorization` + `middlewares.CheckPermission(...)`.
 - `*_service.go` — business logic; depends on an `Adapter` (repository) interface and an `Auditor` interface, not concretions.
 - `*_repository.go` (jsonfile) and `*_repository_mongodb.go` (MongoDB) — two implementations of the same `Adapter` interface (`*_interfaces.go`). Mock impls (`*_mock_test.go`) back the tests.
 - `*_dto.go` / `*_fields.go` / `*.go` (Entity) — DTO ↔ domain conversion (`ToDomain` / `DtoFromDomain`) keeps wire format decoupled from the domain entity.
@@ -55,7 +57,7 @@ Each domain (`internal/featureflag`, `internal/contenthub`) follows the same lay
 
 **Auth model** (`internal/middlewares`): two static bearer tokens map to permissions — `SERVICE_CLIENT_AT` → `SERVICE_CLIENT` (write/admin), `SDK_CLIENT_AT` → `SDK_CLIENT` (SDK read via `/sdk/{key}` routes and the two listings; the SDK sends it via `WithToken`). `Authorization` reads the `Authorization` header and stores the resolved client name in the request context (`internal/ctxutils`); `CheckPermission` gates the handler on it. `Authentication` is a separate cookie/JWT path (`internal/authutils`) used by `/auth`.
 
-**Cross-cutting packages (`internal/`):** `ctxlog` (slog logger carried in context, injected by `middlewares.Logger`), `ctxutils` (typed context get/set), `errorutils` (`NotFoundError` used for `errors.As`-style branching in services/handlers), `mongodb` (client/index helpers).
+**Cross-cutting packages (`internal/`):** `ctxlog` (slog logger carried in context, injected by `middlewares.Logger`), `ctxutils` (typed context get/set), `errorutils` (typed errors; handlers answer through `WriteHTTP`, which hides unknown errors behind a 500, and read bodies with `DecodeJSON`), `jsonfile` (atomic writes; repositories hold the lock), `mongodb` (client/index helpers).
 
 ## HTTP reference
 

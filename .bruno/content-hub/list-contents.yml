@@ -49,7 +49,7 @@ docs: |-
   | ------ | ------ |
   | 200 | Lista de conteúdos ou `null` |
   | 401 | Sem token nem sessão válida |
-  | 404 | Falha ao ler o repositório |
+  | 500 | Falha ao ler o repositório |
 
   ## Efeitos colaterais
 
