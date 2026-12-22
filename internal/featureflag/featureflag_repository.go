@@ -7,7 +7,7 @@ import (
 	"sort"
 
 	"github.com/IsaacDSC/featureflag/internal/env"
-	"github.com/IsaacDSC/featureflag/pkg/errorutils"
+	"github.com/IsaacDSC/featureflag/internal/errorutils"
 )
 
 type Repository struct{}

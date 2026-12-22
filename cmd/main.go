@@ -9,11 +9,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/IsaacDSC/featureflag/cmd/containers"
+	"github.com/IsaacDSC/featureflag/internal/app"
 	"github.com/IsaacDSC/featureflag/internal/env"
+	"github.com/IsaacDSC/featureflag/internal/middlewares"
 	"github.com/IsaacDSC/featureflag/internal/user"
-	"github.com/IsaacDSC/featureflag/pkg/handlers"
-	"github.com/IsaacDSC/featureflag/pkg/middlewares"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 )
@@ -33,9 +32,9 @@ func init() {
 func main() {
 	environment := env.Get()
 
-	var repositories containers.RepositoryContainer
+	var repositories app.RepositoryContainer
 	if environment.RepositoryType == "jsonfile" {
-		repositories = containers.NewRepositoryContainer()
+		repositories = app.NewRepositoryContainer()
 	} else {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
@@ -53,15 +52,15 @@ func main() {
 
 		defer client.Disconnect(ctx)
 
-		repositories = containers.NewRepositoryContainerMongodb(client, environment.MongoDBName)
+		repositories = app.NewRepositoryContainerMongodb(client, environment.MongoDBName)
 	}
 
-	services := containers.NewServiceContainer(repositories)
+	services := app.NewServiceContainer(repositories)
 
 	seedAdminUsers(context.Background(), services.UserService, environment.AdminUsers)
 
 	mux := http.NewServeMux()
-	handlers := handlers.NewHandlers(services)
+	handlers := app.NewHandlers(services)
 	for path, handler := range handlers {
 		// mux.HandleFunc(path, middlewares.Authorization(handler))
 		mux.HandleFunc(path, middlewares.Logger(handler))

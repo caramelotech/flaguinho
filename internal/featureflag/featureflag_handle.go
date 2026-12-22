@@ -7,9 +7,9 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/IsaacDSC/featureflag/pkg/ctxutils"
-	"github.com/IsaacDSC/featureflag/pkg/errorutils"
-	"github.com/IsaacDSC/featureflag/pkg/middlewares"
+	"github.com/IsaacDSC/featureflag/internal/ctxutils"
+	"github.com/IsaacDSC/featureflag/internal/errorutils"
+	"github.com/IsaacDSC/featureflag/internal/middlewares"
 )
 
 // ProjectAccessChecker decide se o usuário identificado por email pode

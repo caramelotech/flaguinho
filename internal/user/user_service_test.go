@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/IsaacDSC/featureflag/pkg/errorutils"
+	"github.com/IsaacDSC/featureflag/internal/errorutils"
 )
 
 type fakeRepository struct {

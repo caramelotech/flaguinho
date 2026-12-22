@@ -1,4 +1,4 @@
-package containers
+package app
 
 import (
 	"github.com/IsaacDSC/featureflag/internal/audit"

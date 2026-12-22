@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/IsaacDSC/featureflag/internal/authutils"
 	"github.com/IsaacDSC/featureflag/internal/env"
-	"github.com/IsaacDSC/featureflag/pkg/authutils"
-	"github.com/IsaacDSC/featureflag/pkg/middlewares"
+	"github.com/IsaacDSC/featureflag/internal/middlewares"
 	"github.com/golang/mock/gomock"
 )
 

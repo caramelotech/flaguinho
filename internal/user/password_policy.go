@@ -3,7 +3,7 @@ package user
 import (
 	"unicode"
 
-	"github.com/IsaacDSC/featureflag/pkg/errorutils"
+	"github.com/IsaacDSC/featureflag/internal/errorutils"
 )
 
 const minPasswordLength = 8

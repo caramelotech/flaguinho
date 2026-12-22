@@ -11,10 +11,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/IsaacDSC/featureflag/internal/authutils"
+	"github.com/IsaacDSC/featureflag/internal/ctxlog"
+	"github.com/IsaacDSC/featureflag/internal/ctxutils"
 	"github.com/IsaacDSC/featureflag/internal/env"
-	"github.com/IsaacDSC/featureflag/pkg/authutils"
-	"github.com/IsaacDSC/featureflag/pkg/ctxlog"
-	"github.com/IsaacDSC/featureflag/pkg/ctxutils"
 )
 
 const (

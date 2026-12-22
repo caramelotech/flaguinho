@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/IsaacDSC/featureflag/pkg/errorutils"
-	"github.com/IsaacDSC/featureflag/pkg/mongodb"
+	"github.com/IsaacDSC/featureflag/internal/errorutils"
+	"github.com/IsaacDSC/featureflag/internal/mongodb"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
 )

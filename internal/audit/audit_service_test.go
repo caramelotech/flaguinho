@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/IsaacDSC/featureflag/pkg/ctxutils"
-	"github.com/IsaacDSC/featureflag/pkg/middlewares"
+	"github.com/IsaacDSC/featureflag/internal/ctxutils"
+	"github.com/IsaacDSC/featureflag/internal/middlewares"
 )
 
 type fakeRepository struct {

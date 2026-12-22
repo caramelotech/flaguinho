@@ -1,9 +1,8 @@
-package handlers
+package app
 
 import (
 	"net/http"
 
-	"github.com/IsaacDSC/featureflag/cmd/containers"
 	"github.com/IsaacDSC/featureflag/internal/auth"
 	"github.com/IsaacDSC/featureflag/internal/contenthub"
 	"github.com/IsaacDSC/featureflag/internal/dashboard"
@@ -12,7 +11,7 @@ import (
 	"github.com/IsaacDSC/featureflag/internal/user"
 )
 
-func NewHandlers(services containers.ServiceContainer) map[string]func(w http.ResponseWriter, r *http.Request) {
+func NewHandlers(services ServiceContainer) map[string]func(w http.ResponseWriter, r *http.Request) {
 	output := make(map[string]func(w http.ResponseWriter, r *http.Request))
 
 	for k, v := range health.NewHandler().GetRoutes() {
