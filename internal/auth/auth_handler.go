@@ -2,13 +2,14 @@ package auth
 
 import (
 	"embed"
-	"encoding/json"
 	"io/fs"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/caramelotech/flaguinho/internal/authutils"
 	"github.com/caramelotech/flaguinho/internal/ctxutils"
+	"github.com/caramelotech/flaguinho/internal/errorutils"
 	"github.com/caramelotech/flaguinho/internal/middlewares"
 	"github.com/caramelotech/flaguinho/internal/user"
 )
@@ -19,6 +20,7 @@ var staticFiles embed.FS
 type AuthHandler struct {
 	routes      map[string]func(w http.ResponseWriter, r *http.Request)
 	userService *user.Service
+	limiter     *loginLimiter
 }
 
 func NewAuthHandler(userService *user.Service) *AuthHandler {
@@ -31,6 +33,7 @@ func NewAuthHandler(userService *user.Service) *AuthHandler {
 
 	handler := new(AuthHandler)
 	handler.userService = userService
+	handler.limiter = newLoginLimiter()
 	handler.routes = map[string]func(w http.ResponseWriter, r *http.Request){
 		"POST /auth": middlewares.Authorization(handler.auth),
 		"GET /auth/login": func(w http.ResponseWriter, r *http.Request) {
@@ -75,8 +78,15 @@ func (h *AuthHandler) login(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
 	var payload loginRequest
-	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-		w.WriteHeader(http.StatusBadRequest)
+	if err := errorutils.DecodeJSON(r, &payload); err != nil {
+		errorutils.WriteHTTP(w, r, err)
+		return
+	}
+
+	key := loginKey(r, payload.Email)
+	if !h.limiter.allow(key) {
+		w.Header().Set("Retry-After", strconv.Itoa(int(loginWindow.Seconds())))
+		http.Error(w, "too many login attempts, try again later", http.StatusTooManyRequests)
 		return
 	}
 
@@ -85,6 +95,7 @@ func (h *AuthHandler) login(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte("invalid email or password"))
 		return
 	}
+	h.limiter.reset(key)
 
 	token, err := authutils.CreateToken(map[string]string{"email": payload.Email})
 	if err != nil {

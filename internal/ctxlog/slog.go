@@ -22,8 +22,7 @@ func SetLogger(ctx context.Context, logger *slog.Logger) context.Context {
 }
 
 func GetLogger(ctx context.Context) *slog.Logger {
-	logger := ctx.Value(ctxKeyLogger).(*slog.Logger)
-	if logger != nil {
+	if logger, ok := ctx.Value(ctxKeyLogger).(*slog.Logger); ok {
 		return logger
 	}
 

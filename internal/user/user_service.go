@@ -2,6 +2,7 @@ package user
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/caramelotech/flaguinho/internal/errorutils"
@@ -37,6 +38,18 @@ func (s Service) getUser(ctx context.Context, emailInput string) (Entity, error)
 		return Entity{}, err
 	}
 	return normalizeLegacyRole(u), nil
+}
+
+// getKnownUser trata email desconhecido (ex.: JWT de usuário já removido) como
+// usuário vazio, sem permissão nenhuma. Falha do banco volta como erro, para
+// que nenhuma checagem de acesso seja pulada quando ele está fora do ar.
+func (s Service) getKnownUser(ctx context.Context, emailInput string) (Entity, error) {
+	u, err := s.getUser(ctx, emailInput)
+	var notFound *errorutils.NotFoundError
+	if errors.As(err, &notFound) {
+		return Entity{}, nil
+	}
+	return u, err
 }
 
 // Register cria um novo usuário a partir de uma senha em texto puro,
@@ -116,9 +129,9 @@ func (s Service) RequirePasswordChange(ctx context.Context, emailInput string) e
 // GET/PATCH /users) a quem tem o papel admin. Um email desconhecido (JWT de
 // um usuário já removido, por exemplo) não é admin.
 func (s Service) IsAdmin(ctx context.Context, emailInput string) (bool, error) {
-	u, err := s.getUser(ctx, emailInput)
+	u, err := s.getKnownUser(ctx, emailInput)
 	if err != nil {
-		return false, nil
+		return false, err
 	}
 	return u.Role == RoleAdmin, nil
 }
@@ -127,9 +140,9 @@ func (s Service) IsAdmin(ctx context.Context, emailInput string) (bool, error) {
 // qualquer project; member só os que estiverem em Entity.Projects. Um email
 // desconhecido (mesmo motivo de IsAdmin) não tem acesso a nada.
 func (s Service) HasProjectAccess(ctx context.Context, emailInput, project string) (bool, error) {
-	u, err := s.getUser(ctx, emailInput)
+	u, err := s.getKnownUser(ctx, emailInput)
 	if err != nil {
-		return false, nil
+		return false, err
 	}
 	return u.HasProjectAccess(project), nil
 }
@@ -152,13 +165,12 @@ func (s Service) Seed(ctx context.Context, emailInput, passwordHashInput string)
 
 // MustChangePassword reporta se emailInput precisa trocar a senha antes de
 // acessar o resto do sistema (Entity.MustChangePassword). Um email
-// desconhecido não bloqueia nada — mesmo critério "fail open" de IsAdmin e
-// HasProjectAccess, já que o middleware que chama isso corre depois de
-// RequireLogin/RequireServiceOrLogin já terem validado a sessão.
+// desconhecido não precisa trocar senha; quem barra esse caso são IsAdmin e
+// HasProjectAccess.
 func (s Service) MustChangePassword(ctx context.Context, emailInput string) (bool, error) {
-	u, err := s.getUser(ctx, emailInput)
+	u, err := s.getKnownUser(ctx, emailInput)
 	if err != nil {
-		return false, nil
+		return false, err
 	}
 	return u.MustChangePassword, nil
 }

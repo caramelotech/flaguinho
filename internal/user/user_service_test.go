@@ -2,6 +2,7 @@ package user
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/caramelotech/flaguinho/internal/errorutils"
@@ -426,5 +427,26 @@ func TestService_UpdateAccess(t *testing.T) {
 	}
 	if stored.PasswordHash == "" {
 		t.Error("UpdateAccess() must not clear the existing password hash")
+	}
+}
+
+type brokenRepository struct{ Adapter }
+
+func (brokenRepository) GetByEmail(context.Context, string) (Entity, error) {
+	return Entity{}, errors.New("database down")
+}
+
+func TestService_AccessChecksFailClosed(t *testing.T) {
+	service := NewUserService(brokenRepository{})
+	ctx := context.Background()
+
+	if _, err := service.MustChangePassword(ctx, "alice@example.com"); err == nil {
+		t.Error("MustChangePassword() hid the database error")
+	}
+	if ok, err := service.IsAdmin(ctx, "alice@example.com"); ok || err == nil {
+		t.Errorf("IsAdmin() = %v, %v; want false and an error", ok, err)
+	}
+	if ok, err := service.HasProjectAccess(ctx, "alice@example.com", "checkout"); ok || err == nil {
+		t.Errorf("HasProjectAccess() = %v, %v; want false and an error", ok, err)
 	}
 }

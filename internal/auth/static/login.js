@@ -16,7 +16,8 @@
       });
 
       if (!res.ok) {
-        formError.textContent = "Invalid email or password.";
+        formError.textContent =
+          res.status === 429 ? "Too many attempts. Try again in a minute." : "Invalid email or password.";
         formError.classList.remove("hidden");
         return;
       }
