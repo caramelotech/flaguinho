@@ -4,17 +4,21 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"sync"
 
 	"github.com/caramelotech/flaguinho/internal/env"
+	"github.com/caramelotech/flaguinho/internal/jsonfile"
 )
 
-type Repository struct{}
+type Repository struct {
+	mu sync.RWMutex
+}
 
 func NewAuditRepository() *Repository {
 	return &Repository{}
 }
 
-func (r Repository) readStore() ([]Entity, error) {
+func (r *Repository) readStore() ([]Entity, error) {
 	b, err := os.ReadFile(env.FilePathAuditLog)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -35,18 +39,21 @@ func (r Repository) readStore() ([]Entity, error) {
 	return store, nil
 }
 
-func (r Repository) writeStore(store []Entity) error {
+func (r *Repository) writeStore(store []Entity) error {
 	b, err := json.Marshal(store)
 	if err != nil {
 		return err
 	}
 
-	return os.WriteFile(env.FilePathAuditLog, b, 0644)
+	return jsonfile.Write(env.FilePathAuditLog, b)
 }
 
 // Record é sempre um append — não há chave natural para sobrescrever
 // (diferente dos demais repositórios jsonfile do projeto).
-func (r Repository) Record(ctx context.Context, entry Entity) error {
+func (r *Repository) Record(ctx context.Context, entry Entity) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
 	store, err := r.readStore()
 	if err != nil {
 		return err

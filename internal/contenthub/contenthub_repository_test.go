@@ -4,6 +4,8 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strconv"
+	"sync"
 	"testing"
 
 	"github.com/caramelotech/flaguinho/sdk/stg"
@@ -60,4 +62,32 @@ func TestContentHubRepository(t *testing.T) {
 		})
 	}
 
+}
+
+func TestContentHubRepository_ConcurrentSaves(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "contenthub.json")
+	if err := os.WriteFile(path, []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	repo := NewContentHubRepository(path)
+
+	const total = 20
+	var wg sync.WaitGroup
+	for i := range total {
+		wg.Go(func() {
+			if err := repo.SaveContentHub(t.Context(), Entity{Variable: strconv.Itoa(i)}); err != nil {
+				t.Errorf("SaveContentHub() error = %v", err)
+			}
+		})
+	}
+	wg.Wait()
+
+	contents, err := repo.GetAllContentHub(t.Context())
+	if err != nil || len(contents) != total {
+		t.Errorf("GetAllContentHub() = %d contents, %v; want %d, no update lost", len(contents), err, total)
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 1 {
+		t.Errorf("found %d files, want no temporary file left", len(entries))
+	}
 }

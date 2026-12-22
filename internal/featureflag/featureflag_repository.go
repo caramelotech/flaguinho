@@ -5,12 +5,16 @@ import (
 	"encoding/json"
 	"os"
 	"sort"
+	"sync"
 
 	"github.com/caramelotech/flaguinho/internal/env"
 	"github.com/caramelotech/flaguinho/internal/errorutils"
+	"github.com/caramelotech/flaguinho/internal/jsonfile"
 )
 
-type Repository struct{}
+type Repository struct {
+	mu sync.RWMutex
+}
 
 func NewFeatureFlagRepository() *Repository {
 	return &Repository{}
@@ -19,7 +23,7 @@ func NewFeatureFlagRepository() *Repository {
 // projectStore representa o layout do arquivo: project -> flagName -> Entity.
 type projectStore map[string]map[string]Entity
 
-func (fr Repository) readStore() (projectStore, error) {
+func (fr *Repository) readStore() (projectStore, error) {
 	b, err := os.ReadFile(env.FilePath)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -44,16 +48,19 @@ func (fr Repository) readStore() (projectStore, error) {
 	return store, nil
 }
 
-func (fr Repository) writeStore(store projectStore) error {
+func (fr *Repository) writeStore(store projectStore) error {
 	b, err := json.Marshal(store)
 	if err != nil {
 		return err
 	}
 
-	return os.WriteFile(env.FilePath, b, 0644)
+	return jsonfile.Write(env.FilePath, b)
 }
 
-func (fr Repository) SaveFF(ctx context.Context, project string, input Entity) error {
+func (fr *Repository) SaveFF(ctx context.Context, project string, input Entity) error {
+	fr.mu.Lock()
+	defer fr.mu.Unlock()
+
 	store, err := fr.readStore()
 	if err != nil {
 		return err
@@ -68,7 +75,10 @@ func (fr Repository) SaveFF(ctx context.Context, project string, input Entity) e
 	return fr.writeStore(store)
 }
 
-func (fr Repository) GetFF(ctx context.Context, project, key string) (Entity, error) {
+func (fr *Repository) GetFF(ctx context.Context, project, key string) (Entity, error) {
+	fr.mu.RLock()
+	defer fr.mu.RUnlock()
+
 	store, err := fr.readStore()
 	if err != nil {
 		return Entity{}, err
@@ -86,7 +96,10 @@ func (fr Repository) GetFF(ctx context.Context, project, key string) (Entity, er
 	return Entity{}, errorutils.NewNotFoundError("featureflag")
 }
 
-func (fr Repository) GetAllFF(ctx context.Context, project string) (map[string]Entity, error) {
+func (fr *Repository) GetAllFF(ctx context.Context, project string) (map[string]Entity, error) {
+	fr.mu.RLock()
+	defer fr.mu.RUnlock()
+
 	store, err := fr.readStore()
 	if err != nil {
 		return map[string]Entity{}, err
@@ -99,7 +112,10 @@ func (fr Repository) GetAllFF(ctx context.Context, project string) (map[string]E
 	return map[string]Entity{}, nil
 }
 
-func (fr Repository) ListProjects(ctx context.Context) ([]string, error) {
+func (fr *Repository) ListProjects(ctx context.Context) ([]string, error) {
+	fr.mu.RLock()
+	defer fr.mu.RUnlock()
+
 	store, err := fr.readStore()
 	if err != nil {
 		return nil, err
@@ -115,7 +131,10 @@ func (fr Repository) ListProjects(ctx context.Context) ([]string, error) {
 	return projects, nil
 }
 
-func (fr Repository) DeleteFF(ctx context.Context, project, key string) error {
+func (fr *Repository) DeleteFF(ctx context.Context, project, key string) error {
+	fr.mu.Lock()
+	defer fr.mu.Unlock()
+
 	store, err := fr.readStore()
 	if err != nil {
 		return err

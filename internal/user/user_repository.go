@@ -4,14 +4,18 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/caramelotech/flaguinho/internal/env"
 	"github.com/caramelotech/flaguinho/internal/errorutils"
+	"github.com/caramelotech/flaguinho/internal/jsonfile"
 	"github.com/google/uuid"
 )
 
-type Repository struct{}
+type Repository struct {
+	mu sync.RWMutex
+}
 
 func NewUserRepository() *Repository {
 	return &Repository{}
@@ -58,7 +62,7 @@ func (r record) toEntity() Entity {
 
 type userStore map[string]record // email -> record
 
-func (r Repository) readStore() (userStore, error) {
+func (r *Repository) readStore() (userStore, error) {
 	b, err := os.ReadFile(env.FilePathUsers)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -83,16 +87,19 @@ func (r Repository) readStore() (userStore, error) {
 	return store, nil
 }
 
-func (r Repository) writeStore(store userStore) error {
+func (r *Repository) writeStore(store userStore) error {
 	b, err := json.Marshal(store)
 	if err != nil {
 		return err
 	}
 
-	return os.WriteFile(env.FilePathUsers, b, 0644)
+	return jsonfile.Write(env.FilePathUsers, b)
 }
 
-func (r Repository) Create(ctx context.Context, input Entity) error {
+func (r *Repository) Create(ctx context.Context, input Entity) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
 	store, err := r.readStore()
 	if err != nil {
 		return err
@@ -103,7 +110,10 @@ func (r Repository) Create(ctx context.Context, input Entity) error {
 	return r.writeStore(store)
 }
 
-func (r Repository) GetByEmail(ctx context.Context, emailInput string) (Entity, error) {
+func (r *Repository) GetByEmail(ctx context.Context, emailInput string) (Entity, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
 	store, err := r.readStore()
 	if err != nil {
 		return Entity{}, err
@@ -118,7 +128,10 @@ func (r Repository) GetByEmail(ctx context.Context, emailInput string) (Entity, 
 
 // Update altera só role/projects de um registro já existente — preserva
 // password_hash, id e created_at do que já estava salvo.
-func (r Repository) Update(ctx context.Context, input Entity) error {
+func (r *Repository) Update(ctx context.Context, input Entity) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
 	store, err := r.readStore()
 	if err != nil {
 		return err
@@ -138,7 +151,10 @@ func (r Repository) Update(ctx context.Context, input Entity) error {
 
 // UpdatePassword grava um novo hash de senha e limpa MustChangePassword —
 // preserva role, projects, id e created_at do que já estava salvo.
-func (r Repository) UpdatePassword(ctx context.Context, emailInput, passwordHashInput string) error {
+func (r *Repository) UpdatePassword(ctx context.Context, emailInput, passwordHashInput string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
 	store, err := r.readStore()
 	if err != nil {
 		return err
@@ -159,7 +175,10 @@ func (r Repository) UpdatePassword(ctx context.Context, emailInput, passwordHash
 // RequirePasswordChange marca um usuário já existente para trocar a senha
 // no próximo login — preserva password_hash, role, projects, id e
 // created_at do que já estava salvo.
-func (r Repository) RequirePasswordChange(ctx context.Context, emailInput string) error {
+func (r *Repository) RequirePasswordChange(ctx context.Context, emailInput string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
 	store, err := r.readStore()
 	if err != nil {
 		return err
@@ -176,7 +195,10 @@ func (r Repository) RequirePasswordChange(ctx context.Context, emailInput string
 	return r.writeStore(store)
 }
 
-func (r Repository) Delete(ctx context.Context, emailInput string) error {
+func (r *Repository) Delete(ctx context.Context, emailInput string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
 	store, err := r.readStore()
 	if err != nil {
 		return err
@@ -187,7 +209,10 @@ func (r Repository) Delete(ctx context.Context, emailInput string) error {
 	return r.writeStore(store)
 }
 
-func (r Repository) ListAll(ctx context.Context) ([]Entity, error) {
+func (r *Repository) ListAll(ctx context.Context) ([]Entity, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
 	store, err := r.readStore()
 	if err != nil {
 		return nil, err

@@ -4,11 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"sync"
 
 	"github.com/caramelotech/flaguinho/internal/errorutils"
+	"github.com/caramelotech/flaguinho/internal/jsonfile"
 )
 
 type Repository struct {
+	mu                 sync.RWMutex
 	filePathContentHub string
 }
 
@@ -18,8 +21,11 @@ func NewContentHubRepository(filePathContentHub string) *Repository {
 	}
 }
 
-func (fr Repository) SaveContentHub(ctx context.Context, input Entity) error {
-	featuresFlags, err := fr.GetAllContentHub(ctx)
+func (fr *Repository) SaveContentHub(ctx context.Context, input Entity) error {
+	fr.mu.Lock()
+	defer fr.mu.Unlock()
+
+	featuresFlags, err := fr.readAll()
 	if err != nil {
 		return err
 	}
@@ -30,10 +36,13 @@ func (fr Repository) SaveContentHub(ctx context.Context, input Entity) error {
 		return err
 	}
 
-	return os.WriteFile(fr.filePathContentHub, b, 0644)
+	return jsonfile.Write(fr.filePathContentHub, b)
 }
 
-func (fr Repository) GetContentHub(ctx context.Context, key string) (Entity, error) {
+func (fr *Repository) GetContentHub(ctx context.Context, key string) (Entity, error) {
+	fr.mu.RLock()
+	defer fr.mu.RUnlock()
+
 	b, err := os.ReadFile(fr.filePathContentHub)
 	if err != nil {
 		return Entity{}, err
@@ -55,7 +64,15 @@ func (fr Repository) GetContentHub(ctx context.Context, key string) (Entity, err
 	return Entity{}, errorutils.NewNotFoundError("contenthub")
 }
 
-func (fr Repository) GetAllContentHub(ctx context.Context) (map[string]Entity, error) {
+func (fr *Repository) GetAllContentHub(ctx context.Context) (map[string]Entity, error) {
+	fr.mu.RLock()
+	defer fr.mu.RUnlock()
+
+	return fr.readAll()
+}
+
+// readAll exige que quem chama já tenha o lock.
+func (fr *Repository) readAll() (map[string]Entity, error) {
 	b, err := os.ReadFile(fr.filePathContentHub)
 	if err != nil {
 		return map[string]Entity{}, err
@@ -73,8 +90,11 @@ func (fr Repository) GetAllContentHub(ctx context.Context) (map[string]Entity, e
 	return ff, nil
 }
 
-func (fr Repository) DeleteContentHub(ctx context.Context, key string) error {
-	featuresflags, err := fr.GetAllContentHub(ctx)
+func (fr *Repository) DeleteContentHub(ctx context.Context, key string) error {
+	fr.mu.Lock()
+	defer fr.mu.Unlock()
+
+	featuresflags, err := fr.readAll()
 	if err != nil {
 		return err
 	}
@@ -86,5 +106,5 @@ func (fr Repository) DeleteContentHub(ctx context.Context, key string) error {
 		return err
 	}
 
-	return os.WriteFile(fr.filePathContentHub, b, 0644)
+	return jsonfile.Write(fr.filePathContentHub, b)
 }
