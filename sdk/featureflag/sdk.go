@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"reflect"
 	"sync/atomic"
 	"time"
 
@@ -160,70 +159,6 @@ func (ff *FeatureFlagSDK) getAllFlags(ctx context.Context) (map[string]Flag, err
 	return output, nil
 }
 
-// hasChanged compares two flags and returns true if there was a change in the relevant fields.
-// Fields compared: Active, Strategy.SessionsID, Strategy.Percent, Strategy.WithStrategy
-func hasChanged(oldFlag, newFlag Flag) bool {
-	if oldFlag.Active != newFlag.Active {
-		return true
-	}
-
-	if oldFlag.Strategy.WithStrategy != newFlag.Strategy.WithStrategy {
-		return true
-	}
-
-	if oldFlag.Strategy.Percent != newFlag.Strategy.Percent {
-		return true
-	}
-
-	if !reflect.DeepEqual(oldFlag.Strategy.SessionsID, newFlag.Strategy.SessionsID) {
-		return true
-	}
-
-	return false
-}
-
-// filterChangedFlags compares server flags with in-memory flags
-// and returns a map containing only the flags that were changed.
-func filterChangedFlags(serverFlags, memoryFlags map[string]Flag) map[string]Flag {
-	changedFlags := make(map[string]Flag)
-
-	for flagName, serverFlag := range serverFlags {
-		memoryFlag, existsInMemory := memoryFlags[flagName]
-
-		// New flag: add directly
-		if !existsInMemory {
-			changedFlags[flagName] = serverFlag
-			continue
-		}
-
-		// Existing flag: check if changed
-		if hasChanged(memoryFlag, serverFlag) {
-			changedFlags[flagName] = serverFlag
-		}
-	}
-
-	return changedFlags
-}
-
-// mergeFlags merges changed flags with in-memory flags,
-// also removes flags that were deleted on the server.
-func mergeFlags(memoryFlags, serverFlags, changedFlags map[string]Flag) map[string]Flag {
-	result := make(map[string]Flag)
-
-	// Iterate over server flags to ensure deleted flags are removed
-	for flagName := range serverFlags {
-		if changedFlag, wasChanged := changedFlags[flagName]; wasChanged {
-			// Flag was changed: use the new version
-			result[flagName] = changedFlag
-		} else if memoryFlag, existsInMemory := memoryFlags[flagName]; existsInMemory {
-			// Flag unchanged: keep in-memory version
-			result[flagName] = memoryFlag
-		}
-	}
-
-	return result
-}
-
 func (ff *FeatureFlagSDK) refresh(ctx context.Context) {
 	ticker := time.NewTicker(ff.sleeper)
 	defer ticker.Stop()
@@ -242,15 +177,8 @@ func (ff *FeatureFlagSDK) refresh(ctx context.Context) {
 				continue
 			}
 
-			memoryFlags := ff.loadFlags()
-			changedFlags := filterChangedFlags(serverFlags, memoryFlags)
-
-			if len(changedFlags) > 0 {
-				ff.storeFlags(mergeFlags(memoryFlags, serverFlags, changedFlags))
-				fmt.Printf("✅ %d flag(s) updated via refresh\n", len(changedFlags))
-			} else {
-				fmt.Println("ℹ️  No changes detected on refresh")
-			}
+			// Troca o mapa inteiro, para que flags apagadas no servidor também saiam do cache.
+			ff.storeFlags(serverFlags)
 		}
 	}
 }
