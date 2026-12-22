@@ -3,6 +3,7 @@ package user
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/caramelotech/flaguinho/internal/errorutils"
@@ -161,6 +162,23 @@ func (s Service) Seed(ctx context.Context, emailInput, passwordHashInput string)
 		CreatedAt:          time.Now(),
 		MustChangePassword: true,
 	})
+}
+
+func (s Service) SeedFirstAdmins(ctx context.Context, passwordHashByEmail map[string]string) error {
+	existing, err := s.List(ctx)
+	if err != nil {
+		return fmt.Errorf("check existing users: %w", err)
+	}
+	if len(existing) > 0 {
+		return nil
+	}
+
+	for email, passwordHash := range passwordHashByEmail {
+		if err := s.Seed(ctx, email, passwordHash); err != nil {
+			return fmt.Errorf("seed admin user %s: %w", email, err)
+		}
+	}
+	return nil
 }
 
 // MustChangePassword reporta se emailInput precisa trocar a senha antes de

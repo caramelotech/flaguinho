@@ -16,16 +16,19 @@ run: ## Inicia a aplicação (carrega .env e sobe o server em :3000)
 	export SDK_CLIENT_AT=$${SDK_CLIENT_AT:-sdk}; \
 	[ -f $(ENV_FILE) ] && . ./$(ENV_FILE); \
 	set +a; \
-	go run ./cmd
+	go run ./cmd/flaguinho
 
 build: ## Compila todos os pacotes
 	go build -v ./...
+	go -C sdk build -v ./...
 
 test: ## Roda a suíte de testes com o race detector
 	go test ./... --race
+	go -C sdk test ./... --race
 
 tidy: ## Ajusta o go.mod/go.sum
 	go mod tidy
+	go -C sdk mod tidy
 
 fmt: ## Verifica se o código está formatado (gofmt)
 	@fmt_out="$$(gofmt -l .)"; \
@@ -38,6 +41,7 @@ fmt: ## Verifica se o código está formatado (gofmt)
 vulncheck: ## Roda o govulncheck (instala se necessário)
 	@command -v govulncheck >/dev/null 2>&1 || go install golang.org/x/vuln/cmd/govulncheck@latest
 	govulncheck ./...
+	cd sdk && govulncheck ./...
 
 ci: fmt test build vulncheck ## Roda localmente as mesmas validações do CI
 
