@@ -1,14 +1,40 @@
+# Segredos e ambiente (.env_example e .envrc são versionados)
+.env
+.env.*
+*secrets*
+
+# Dados locais do servidor (REPOSITORY_TYPE=jsonfile)
 /data/
+# Versões antigas gravavam estes arquivos no diretório de execução
 featureflags.json
 contenthub.json
 users.json
 audit_log.json
-client.http
-.idea
-.vscode
-.env
-*secrets*
-.secrets
 ff.db*
-ff.db
-.env.*
+
+# Go: binários, testes, cobertura e profiling
+/bin/
+*.exe
+*.test
+*.out
+*.prof
+go.work
+go.work.sum
+
+# Logs e temporários
+*.log
+*.tmp
+
+# Requisições HTTP locais (as compartilhadas ficam em .bruno/)
+client.http
+
+# Editores e sistema operacional
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Claude Code: configurações pessoais
+.claude/settings.local.json
+CLAUDE.local.md
