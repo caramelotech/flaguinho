@@ -25,7 +25,9 @@ make ci                      # run the same validations as CI locally (fmt, test
 
 CI (`.github/workflows/ci.yml`, Go version from `go.mod`) runs on pull requests and pushes to `main`/`master`/`develop`: `gofmt` check, `go test ./... --race`, `go build`, `govulncheck`. On push to `main` it additionally builds/pushes the Docker image, tagged `caramelotech/flaguinho:{short commit sha}` and `latest`.
 
-`loadtest/simple` and `loadtest/changed_status` are manual load tests against a running server: `go run ./loadtest/simple`.
+`loadtest` is a manual load test against a running server (`go run ./loadtest`): it reads flags through the SDK while toggling one of them, and exits with 1 on read errors or stale values.
+
+MongoDB tests run only when `MONGODB_TEST_URI` is set (CI sets it); with `make infra-up`: `MONGODB_TEST_URI=mongodb://admin:password@localhost:27017 go test ./...`.
 
 ## Runtime prerequisites & gotchas
 
@@ -58,7 +60,7 @@ Each domain (`internal/featureflag`, `internal/contenthub`) follows the same lay
 
 **Auth model** (`internal/middlewares`): two static bearer tokens map to permissions — `SERVICE_CLIENT_AT` → `SERVICE_CLIENT` (write/admin), `SDK_CLIENT_AT` → `SDK_CLIENT` (SDK read via `/sdk/{key}` routes and the two listings; the SDK sends it via `WithToken`). `Authorization` reads the `Authorization` header and stores the resolved client name in the request context (`internal/ctxutils`); `CheckPermission` gates the handler on it. `Authentication` is a separate cookie/JWT path (`internal/authutils`) used by `/auth`.
 
-**Cross-cutting packages (`internal/`):** `ctxlog` (slog logger carried in context, injected by `middlewares.Logger`), `ctxutils` (typed context get/set), `errorutils` (typed errors; handlers answer through `WriteHTTP`, which hides unknown errors behind a 500, and read bodies with `DecodeJSON`), `jsonfile` (atomic writes; repositories hold the lock), `mongodb` (client/index helpers).
+**Cross-cutting packages (`internal/`):** `ctxlog` (slog logger carried in context, injected by `middlewares.Logger`), `ctxutils` (typed context get/set), `errorutils` (typed errors; handlers answer through `WriteHTTP`, which hides unknown errors behind a 500, and read bodies with `DecodeJSON`), `jsonfile` (atomic writes; repositories hold the lock), `mongodb` (`Connect` and index helpers; `mongodbtest.NewDatabase` gives tests a throwaway database).
 
 ## HTTP reference
 
