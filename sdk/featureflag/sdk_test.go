@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -813,10 +814,16 @@ func TestFeatureFlagSDK_ListenRefresh(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				status, body := http.StatusOK, initial
+				type reply struct {
+					status int
+					body   string
+				}
+				var server atomic.Pointer[reply]
+				server.Store(&reply{http.StatusOK, initial})
 				sdk := NewFeatureFlagSDK("http://flaguinho", "checkout").WithEventualConsistency(time.Minute)
 				sdk.client.Transport = roundTripFunc(func(*http.Request) (*http.Response, error) {
-					return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body))}, nil
+					current := server.Load()
+					return &http.Response{StatusCode: current.status, Body: io.NopCloser(strings.NewReader(current.body))}, nil
 				})
 
 				go sdk.Listen(t.Context())
@@ -825,7 +832,7 @@ func TestFeatureFlagSDK_ListenRefresh(t *testing.T) {
 					t.Fatal("initial load: flag a should be on")
 				}
 
-				status, body = tt.status, tt.body
+				server.Store(&reply{tt.status, tt.body})
 				time.Sleep(time.Minute)
 				synctest.Wait()
 
@@ -839,9 +846,11 @@ func TestFeatureFlagSDK_ListenRefresh(t *testing.T) {
 }
 
 func TestFeatureFlagSDK_ListennerKeepsWorking(t *testing.T) {
-	status := http.StatusUnauthorized
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(status)
+		if r.Header.Get("Authorization") != "sdk" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
 		io.WriteString(w, `[{"flag_name":"a","active":true}]`)
 	}))
 	defer server.Close()
@@ -850,10 +859,9 @@ func TestFeatureFlagSDK_ListennerKeepsWorking(t *testing.T) {
 		t.Errorf("invalid token: got (%v, %v), want an error", sdk, err)
 	}
 
-	status = http.StatusOK
 	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
 	defer cancel()
-	sdk, err := NewFeatureFlagSDK(server.URL, "checkout").Listenner(ctx)
+	sdk, err := NewFeatureFlagSDK(server.URL, "checkout").WithToken("sdk").Listenner(ctx)
 	if err != nil || !sdk.GetFeatureFlag("a").Val() {
 		t.Errorf("after cancel: got (%v, %v), want the loaded SDK", sdk, err)
 	}
