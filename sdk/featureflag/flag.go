@@ -8,8 +8,9 @@ type Flag struct {
 	Strategy stg.Strategy[bool] `json:"strategy"`
 }
 
+// An inactive flag is off for everyone: the strategy only narrows an active flag.
 func (ff Flag) IsUseStrategy() bool {
-	return ff.Strategy.WithStrategy
+	return ff.Active && ff.Strategy.WithStrategy
 }
 
 func (ff Flag) Increment() Flag {

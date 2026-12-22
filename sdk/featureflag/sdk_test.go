@@ -297,7 +297,7 @@ func TestFeatureFlagSDK_GetFeatureFlag(t *testing.T) {
 			name: "should validate strategy with sessionID - active case",
 			inMemoryFlags: map[string]Flag{
 				"feature-strategy": {
-					Active:   false,
+					Active:   true,
 					FlagName: "feature-strategy",
 					Strategy: stg.Strategy[bool]{
 						WithStrategy: true,
@@ -339,7 +339,7 @@ func TestFeatureFlagSDK_GetFeatureFlag(t *testing.T) {
 			name: "should validate sticky percent - inactive user",
 			inMemoryFlags: map[string]Flag{
 				"flag-a": {
-					Active:   false,
+					Active:   true,
 					FlagName: "flag-a",
 					Strategy: stg.Strategy[bool]{
 						WithStrategy: true,
@@ -377,7 +377,7 @@ func TestFeatureFlagSDK_GetFeatureFlag(t *testing.T) {
 			name: "should handle multiple sessionIDs - use first one",
 			inMemoryFlags: map[string]Flag{
 				"feature-multi": {
-					Active:   false,
+					Active:   true,
 					FlagName: "feature-multi",
 					Strategy: stg.Strategy[bool]{
 						WithStrategy: true,
@@ -974,7 +974,7 @@ func TestFeatureFlagSDK_GetFeatureFlag_StickyPercent(t *testing.T) {
 	t.Run("same user stays sticky across sequential calls", func(t *testing.T) {
 		sdk := newTestSDK(false, map[string]Flag{
 			"teste1": {
-				Active:   false,
+				Active:   true,
 				FlagName: "teste1",
 				Strategy: stg.Strategy[bool]{
 					WithStrategy: true,
@@ -995,7 +995,7 @@ func TestFeatureFlagSDK_GetFeatureFlag_StickyPercent(t *testing.T) {
 	t.Run("different users can get different sticky results", func(t *testing.T) {
 		sdk := newTestSDK(false, map[string]Flag{
 			"flag-a": {
-				Active:   false,
+				Active:   true,
 				FlagName: "flag-a",
 				Strategy: stg.Strategy[bool]{
 					WithStrategy: true,
@@ -1155,4 +1155,23 @@ func TestMergeFlags(t *testing.T) {
 			t.Error("flag2 should have been added")
 		}
 	})
+}
+
+func TestFeatureFlagSDK_GetFeatureFlag_InactiveOverridesStrategy(t *testing.T) {
+	sdk := newTestSDK(true, map[string]Flag{
+		"by-percent": {
+			FlagName: "by-percent",
+			Strategy: stg.Strategy[bool]{WithStrategy: true, Percent: 100},
+		},
+		"by-session": {
+			FlagName: "by-session",
+			Strategy: stg.Strategy[bool]{WithStrategy: true, SessionsID: map[string]bool{"user-1": true}},
+		},
+	})
+
+	for _, key := range []string{"by-percent", "by-session"} {
+		if got, err := sdk.GetFeatureFlag(key, "user-1").Err(); got || err != nil {
+			t.Errorf("GetFeatureFlag(%q) = %v, %v; want false, nil", key, got, err)
+		}
+	}
 }

@@ -238,3 +238,29 @@ func TestFeatureflagService_GetFeatureFlag(t *testing.T) {
 		})
 	}
 }
+
+func TestFeatureflagService_InactiveOverridesStrategy(t *testing.T) {
+	strategies := map[string]strategy.Strategy{
+		"percent": {WithStrategy: true, Percent: 100},
+		"session": {WithStrategy: true, SessionsID: map[string]bool{"user-1": true}},
+	}
+
+	for name, s := range strategies {
+		t.Run(name, func(t *testing.T) {
+			repository := NewMockFeatureFlagRepository(gomock.NewController(t))
+			repository.EXPECT().GetFF(gomock.Any(), "proj-a", "flag").
+				Return(Entity{FlagName: "flag", Strategies: s}, nil).Times(2)
+			service := Service{repository: repository, auditor: noopAuditor{}}
+
+			entity, err := service.GetFeatureFlag(context.Background(), "proj-a", "flag", "user-1")
+			if entity.Active || err != nil {
+				t.Errorf("GetFeatureFlag() = %v, %v; want false, nil", entity.Active, err)
+			}
+
+			active, err := service.GetFeatureFlagBySDK(context.Background(), "proj-a", "flag", "user-1")
+			if active || err != nil {
+				t.Errorf("GetFeatureFlagBySDK() = %v, %v; want false, nil", active, err)
+			}
+		})
+	}
+}

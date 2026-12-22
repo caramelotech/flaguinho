@@ -27,6 +27,7 @@ func (ff Entity) SetQtdCall() Entity {
 	return ff
 }
 
+// An inactive flag is off for everyone: the strategy only narrows an active flag.
 func (ff Entity) IsUseStrategy() bool {
-	return ff.Strategies.WithStrategy
+	return ff.Active && ff.Strategies.WithStrategy
 }
