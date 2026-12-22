@@ -99,7 +99,7 @@ spec:
         - name: FEATUREFLAG_URL
           value: http://localhost:3000
     - name: featureflag-sidecar
-      image: isaacdsc/featureflag:v0.1
+      image: caramelotech/flaguinho:latest
       resources:
         limits:
           memory: "256Mi"

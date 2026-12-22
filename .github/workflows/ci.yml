@@ -60,7 +60,7 @@ jobs:
         run: echo "tag=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
 
       - name: Build Docker image
-        run: docker build -t isaacdsc/featureflag:${{ steps.vars.outputs.tag }} .
+        run: docker build -t caramelotech/flaguinho:${{ steps.vars.outputs.tag }} -t caramelotech/flaguinho:latest .
 
       - name: Push Docker image
-        run: docker push isaacdsc/featureflag:${{ steps.vars.outputs.tag }}
+        run: docker push --all-tags caramelotech/flaguinho
