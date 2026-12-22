@@ -1,0 +1,40 @@
+# Exemplos
+
+Aplicações mínimas que usam os SDKs. Antes, suba o servidor na raiz do projeto com `docker-compose up -d` ou `make run`. Os dois exemplos usam a porta `8080`: rode um por vez.
+
+## Feature flag
+
+Crie a flag, liberada para 50% dos usuários:
+
+```sh
+curl -X PATCH http://localhost:3000/featureflag/checkout \
+  -H "Authorization: service" \
+  -H "Content-Type: application/json" \
+  -d '{"flag_name": "checkout_v2", "active": true, "strategy": {"percent": 50}}'
+```
+
+Rode o exemplo e, em outro terminal, troque o usuário para ver os dois resultados:
+
+```sh
+go run ./examples/featureflag
+curl "http://localhost:8080/checkout?user=ana"
+```
+
+## Content Hub
+
+Crie o conteúdo:
+
+```sh
+curl -X PATCH http://localhost:3000/contenthub \
+  -H "Authorization: service" \
+  -H "Content-Type: application/json" \
+  --data-binary @examples/contenthub/homepage_banner.json
+```
+
+Rode o exemplo e, em outro terminal, compare a resposta por sessão com a resposta por peso:
+
+```sh
+go run ./examples/contenthub
+curl "http://localhost:8080/banner?session=cliente-vip"
+curl http://localhost:8080/banner
+```

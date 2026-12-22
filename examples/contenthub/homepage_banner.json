@@ -1,0 +1,50 @@
+{
+  "key": "homepage_banner",
+  "value": "enabled",
+  "description": "Banner principal da página inicial",
+  "active": true,
+  "session_strategy": [
+    {
+      "session_id": "cliente-vip",
+      "response": {
+        "title": "Black Friday: 50% de desconto para você",
+        "ctaText": "Comprar agora",
+        "ctaUrl": "https://example.com/promo/black-friday"
+      }
+    },
+    {
+      "session_id": "default",
+      "response": {
+        "title": "Fique de olho nas promoções",
+        "ctaText": "Ver ofertas",
+        "ctaUrl": "https://example.com/promo"
+      }
+    }
+  ],
+  "balancer_strategy": [
+    {
+      "weight": 50,
+      "response": {
+        "title": "Black Friday: até 50% de desconto",
+        "ctaText": "Comprar agora",
+        "ctaUrl": "https://example.com/promo/black-friday"
+      }
+    },
+    {
+      "weight": 40,
+      "response": {
+        "title": "Nova coleção da temporada",
+        "ctaText": "Ver coleção",
+        "ctaUrl": "https://example.com/collections/seasonal"
+      }
+    },
+    {
+      "weight": 10,
+      "response": {
+        "title": "Boas-vindas: 10% na primeira compra",
+        "ctaText": "Pegar desconto",
+        "ctaUrl": "https://example.com/welcome-offer"
+      }
+    }
+  ]
+}
