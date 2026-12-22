@@ -1,108 +1,81 @@
 # Flaguinho
 
-_Simples feature flag / feature toggle_
+![Banner animado: a flag checkout_v2 liga e desliga, o código troca de checkout e os gophers levantam as placas OK! e NO!](docs/assets/img/flaguinho.gif)
 
-![Green Teal Geometric Modern Computer Programmer Code Editor Quotes Instagram Post](https://github.com/IsaacDSC/featureflag/assets/56350331/eeb6227d-5a70-4a00-af21-e43368453c60)
+Serviço de feature flags em Go, com SDK. Ligue uma feature, libere para uma parte dos usuários e desligue sem redeploy.
 
-## 🎯 Visão Geral
+| Serviço | Para que serve | Garantia ([CAP](https://pt.wikipedia.org/wiki/Teorema_CAP)) |
+| --- | --- | --- |
+| [Feature Flag](docs/FEATURE_FLAG.md) | Ligar e desligar features, por percentual ou por sessão | Disponibilidade (AP): o SDK responde da memória, mesmo sem rede |
+| [Content Hub](docs/CONTENT_HUB.md) | Servir conteúdo dinâmico em JSON, por peso ou por sessão | Consistência (CP) na API; o SDK usa cache |
 
-Este projeto oferece dois serviços principais com diferentes garantias do [teorema CAP](https://en.wikipedia.org/wiki/CAP_theorem):
+## Começar
 
-| Serviço | Modelo CAP | Descrição |
-|---------|------------|-----------|
-| **Feature Flag** | **AP** (Availability + Partition Tolerance) | Prioriza disponibilidade e tolerância a partições. O SDK mantém cache local, garantindo que a aplicação sempre tenha uma resposta, mesmo em caso de falha de rede. Eventual consistency via polling periódico. |
-| **Content Hub** | **CP** (Consistency + Partition Tolerance) | Prioriza consistência e tolerância a partições. Garante que o conteúdo retornado seja sempre o mais atualizado, mesmo que isso signifique maior latência em casos de partição. |
-
-> 📐 **Arquitetura:** Para detalhes sobre a infraestrutura e fluxo de dados, consulte **[docs/ARCH.md](docs/ARCH.md)**
-
----
-
-## 🚀 Startup do Serviço
-
-### 1. Configurar variáveis de ambiente
-
-Copie o arquivo de exemplo `.env_example` para `.env`:
+**1. Suba o servidor**
 
 ```sh
-cp .env_example .env
-```
-
-O arquivo `.env` contém as seguintes configurações:
-
-```sh
-export SECRET_KEY="secret"
-export SERVICE_CLIENT_AT="service"
-export SDK_CLIENT_AT="sdk"
-export MONGODB_URI="mongodb://admin:password@localhost:27017"
-export MONGODB_NAME="featureflag"
-export MONGODB_IDX_TIMEOUT="1s"
-export REPOSITORY_TYPE="mongodb"
-export ADMIN_USERS="admin@example.com:<hash bcrypt>"
-```
-
-`SERVICE_CLIENT_AT` escreve e administra; `SDK_CLIENT_AT` só lê, e é o token que o SDK recebe em `WithToken`.
-
-Opcionais: `PORT` (padrão `3000`) e `REPOSITORY_TYPE` (`jsonfile`, o padrão, ou `mongodb`; outro valor impede a inicialização).
-
-> 💡 **Dica:** Se você utiliza [direnv](https://direnv.net/), basta copiar o conteúdo para o arquivo `.envrc` e executar `direnv allow`.
-
-### 2. Iniciar o serviço com Docker
-
-```sh
+git clone https://github.com/caramelotech/flaguinho.git
+cd flaguinho
 docker-compose up -d
 ```
 
-O serviço estará disponível em `http://localhost:3000`.
+O servidor sobe com MongoDB em `http://localhost:3000`. O painel fica em `/dashboard` (login local: `admin@example.com`, senha `admin`).
 
----
+Sem Docker, use `make run`: os dados ficam em arquivos JSON na pasta `data/`.
 
-## 📦 Instalação do SDK
+**2. Crie uma flag** no project `checkout`
 
 ```sh
-go get -u github.com/caramelotech/flaguinho
+curl -X PATCH http://localhost:3000/featureflag/checkout \
+  -H "Authorization: service" \
+  -H "Content-Type: application/json" \
+  -d '{"flag_name": "checkout_v2", "active": true}'
 ```
 
----
+**3. Use na aplicação**
 
-## 📚 Documentação
-
-### Feature Flag
-
-Documentação completa sobre como criar e utilizar Feature Flags:
-
-👉 **[docs/FEATURE_FLAG.md](docs/FEATURE_FLAG.md)**
-
-- Feature Flag tipo disjuntor (on/off simples)
-- Feature Flag com porcentagem (A/B testing)
-- Feature Flag com session_id (rollout controlado)
-- Exemplos de uso com o SDK Go
-
-### Content Hub
-
-Documentação completa sobre como criar e utilizar o Content Hub:
-
-👉 **[docs/CONTENT_HUB.md](docs/CONTENT_HUB.md)**
-
-- Criação de conteúdo dinâmico
-- Estratégias de sessão (personalização por usuário)
-- Estratégias de balanceamento (distribuição ponderada)
-- Exemplos de uso com o SDK Go
-
----
-
-## 🔐 Autenticação
-
-### Obter token do SDK Client
-
-```http
-POST http://localhost:3000/auth
-Authorization: <token>
+```sh
+go get github.com/caramelotech/flaguinho
 ```
 
-### Obter token do Service Client
+```go
+ff := featureflag.NewFeatureFlagSDK("http://localhost:3000", "checkout").
+	WithToken("sdk")
 
-```http
-POST http://localhost:3000/auth
-Authorization: <token>
+go ff.Listenner(ctx) // busca as flags e as atualiza periodicamente
+
+if ff.GetFeatureFlag("checkout_v2").Val() {
+	// checkout novo
+}
 ```
 
+Exemplos completos em [`example/`](example).
+
+## Configuração
+
+O `docker-compose.yml` já define tudo para desenvolvimento. Para rodar fora dele, copie `.env_example` para `.env`. **Em produção, troque os tokens e as senhas de exemplo.**
+
+| Variável | Obrigatória | Descrição |
+| --- | --- | --- |
+| `SECRET_KEY` | Sim | Assina a sessão de login |
+| `SERVICE_CLIENT_AT` | Sim | Token que escreve e administra |
+| `SDK_CLIENT_AT` | Sim | Token só de leitura, usado pelo SDK |
+| `REPOSITORY_TYPE` | Não | `jsonfile` (padrão) ou `mongodb` |
+| `MONGODB_URI`, `MONGODB_NAME` | Com `mongodb` | Conexão e nome do banco |
+| `ADMIN_USERS` | Não | Primeiro admin do painel, no formato `email:hash-bcrypt` |
+| `PORT` | Não | Porta do servidor (padrão `3000`) |
+
+## Documentação
+
+- [Site com o guia completo](https://caramelotech.com.br/flaguinho/)
+- [Quando usar](docs/USAGE_GUIDE.md)
+- [Arquitetura](docs/ARCH.md)
+- [Collection do Bruno](.bruno/README.md) para testar a API
+
+## Desenvolvimento
+
+`make help` lista os comandos e `make ci` roda as mesmas validações do CI.
+
+## Licença
+
+[MIT](LICENSE). O gopher do banner é baseado no [Go gopher](https://go.dev/blog/gopher), de Renée French ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
