@@ -1,0 +1,10 @@
+featureflags.json
+client.http
+.idea
+.vscode
+.env
+*secrets*
+.secrets
+ff.db*
+ff.db
+.env.*
