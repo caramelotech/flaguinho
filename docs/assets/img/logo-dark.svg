@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 0 974 214" role="img" aria-labelledby="t">
+  <title id="t">flaguinho</title>
+  <g fill="none" stroke="#eef6fa" stroke-width="24" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M30 148V46a24 24 0 0 1 24-24h4M8 72h46" />
+    <path d="M100 22v126" />
+    <path d="M220 72v76M220 110a38 38 0 1 1-76 0a38 38 0 1 1 76 0" />
+    <path d="M338 72v90a38 38 0 0 1-38 38h-20M338 110a38 38 0 1 1-76 0a38 38 0 1 1 76 0" />
+    <path d="M386 72v38a38 38 0 0 0 76 0M462 72v76" />
+    <path d="M510 72v76" />
+    <path d="M558 72v76M558 110a38 38 0 0 1 76 0v38" />
+    <path d="M682 22v126M682 110a38 38 0 0 1 76 0v38" />
+  </g>
+  <circle fill="#eef6fa" cx="510" cy="32" r="15" />
+  <rect fill="#5dc9e2" x="792" y="60" width="150" height="100" rx="50" />
+  <circle fill="#0c2340" cx="892" cy="110" r="36" />
+</svg>

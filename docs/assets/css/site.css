@@ -146,28 +146,7 @@ pre {
 }
 
 .brand {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s3);
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: var(--t-md);
-}
-
-.brand__mark {
-  position: relative;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--r-control);
-  background: var(--accent);
-}
-
-.brand__mark::after {
-  content: "";
-  position: absolute;
-  inset: 8px 6px 8px 14px;
-  border-radius: 999px;
-  background: var(--surface);
+  flex: none;
 }
 
 .nav__links {
