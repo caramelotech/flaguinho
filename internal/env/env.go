@@ -22,7 +22,7 @@ type Environment struct {
 	MongoDBURI        string            `env:"MONGODB_URI"`
 	MongoDBName       string            `env:"MONGODB_NAME"`
 	MongoDbIdxTimeout time.Duration     `env:"MONGODB_IDX_TIMEOUT" env-default:"2s"`
-	AdminUsers        map[string]string `env:"ADMIN_USERS" env-required:"false"`
+	AdminUsers        map[string]string `env:"ADMIN_USERS"`
 }
 
 var (
