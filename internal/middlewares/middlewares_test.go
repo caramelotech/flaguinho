@@ -168,3 +168,36 @@ func TestRequireServiceOrLogin(t *testing.T) {
 		}
 	})
 }
+
+func TestRequireReaderOrLogin(t *testing.T) {
+	next := func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) }
+
+	tests := []struct {
+		name  string
+		guard func(http.HandlerFunc) http.HandlerFunc
+		token string
+		sdkAT string
+		want  int
+	}{
+		{"sdk token reads", RequireReaderOrLogin, "sdk-token", "sdk-token", http.StatusOK},
+		{"service token reads", RequireReaderOrLogin, "service-token", "sdk-token", http.StatusOK},
+		{"unknown token is rejected", RequireReaderOrLogin, "other", "sdk-token", http.StatusUnauthorized},
+		{"missing token is rejected even if none is configured", RequireReaderOrLogin, "", "", http.StatusUnauthorized},
+		{"sdk token is rejected on admin routes", RequireServiceOrLogin, "sdk-token", "sdk-token", http.StatusUnauthorized},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			env.Override(env.Environment{SecretKey: "test-secret", ServiceClientAT: "service-token", SDKClientAT: tt.sdkAT})
+			req := httptest.NewRequest(http.MethodGet, "/contenthubs", nil)
+			req.Header.Set("Authorization", tt.token)
+			rec := httptest.NewRecorder()
+
+			tt.guard(next)(rec, req)
+
+			if rec.Code != tt.want {
+				t.Errorf("status = %d, want %d", rec.Code, tt.want)
+			}
+		})
+	}
+}

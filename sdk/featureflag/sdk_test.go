@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/caramelotech/flaguinho/sdk/stg"
@@ -1155,6 +1156,26 @@ func TestMergeFlags(t *testing.T) {
 			t.Error("flag2 should have been added")
 		}
 	})
+}
+
+func TestFeatureFlagSDK_Token(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "sdk-token" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		w.Write([]byte(`[]`))
+	}))
+	defer server.Close()
+
+	if _, err := NewFeatureFlagSDK(server.URL, "checkout").WithToken("sdk-token").getAllFlags(context.Background()); err != nil {
+		t.Errorf("with token: unexpected error %v", err)
+	}
+
+	_, err := NewFeatureFlagSDK(server.URL, "checkout").getAllFlags(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "401") {
+		t.Errorf("without token: error = %v, want it to mention status 401", err)
+	}
 }
 
 func TestFeatureFlagSDK_GetFeatureFlag_InactiveOverridesStrategy(t *testing.T) {

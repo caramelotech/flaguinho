@@ -11,7 +11,7 @@ import (
 func main() {
 
 	ctx := context.Background()
-	ff := featureflag.NewFeatureFlagSDK("http://localhost:3000", "example")
+	ff := featureflag.NewFeatureFlagSDK("http://localhost:3000", "example").WithToken("sdk") // SDK_CLIENT_AT
 
 	go func() {
 		_, err := ff.Listenner(ctx)

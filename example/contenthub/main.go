@@ -12,7 +12,7 @@ import (
 func main() {
 
 	ctx := context.Background()
-	contenthub := contenthub.NewContenthubSDK("http://localhost:3000")
+	contenthub := contenthub.NewContenthubSDK("http://localhost:3000").WithToken("sdk") // SDK_CLIENT_AT
 
 	go func() {
 		_, err := contenthub.Listenner(ctx)

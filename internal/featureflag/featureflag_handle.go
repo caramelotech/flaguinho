@@ -39,7 +39,7 @@ func NewFeatureFlagHandler(service *Service, checker ProjectAccessChecker) *Hand
 		"GET /featureflag/projects":                        middlewares.RequireServiceOrLogin(handler.requirePasswordChanged(handler.listProjects)),
 		fmt.Sprintf("PATCH %s", featureFlagPrefix):         middlewares.RequireServiceOrLogin(handler.requirePasswordChanged(handler.requireProjectAccess(handler.createOrUpdate))),
 		fmt.Sprintf("DELETE %s/{key}", featureFlagPrefix):  middlewares.RequireServiceOrLogin(handler.requirePasswordChanged(handler.requireProjectAccess(handler.delete))),
-		fmt.Sprintf("GET %s/all", featureFlagPrefix):       middlewares.RequireServiceOrLogin(handler.requirePasswordChanged(handler.requireProjectAccess(handler.getAll))),
+		fmt.Sprintf("GET %s/all", featureFlagPrefix):       middlewares.RequireReaderOrLogin(handler.requirePasswordChanged(handler.requireProjectAccess(handler.getAll))),
 		fmt.Sprintf("GET %s/{key}", featureFlagPrefix):     middlewares.RequireServiceOrLogin(handler.requirePasswordChanged(handler.requireProjectAccess(handler.get))),
 		fmt.Sprintf("GET %s/sdk/{key}", featureFlagPrefix): middlewares.Authorization(middlewares.CheckPermission(handler.getFeatureFlagBySDK, middlewares.USERNAME_SDK)),
 	}

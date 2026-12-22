@@ -74,7 +74,7 @@ func main() {
 	// 3. Inicializar SDK e Listener
 	fmt.Println("🚀 Inicializando SDK e Listener...")
 	ctx := context.Background()
-	ff := featureflag.NewFeatureFlagSDK(serverURL, "loadtest")
+	ff := featureflag.NewFeatureFlagSDK(serverURL, "loadtest").WithToken("sdk") // SDK_CLIENT_AT
 
 	go func() {
 		_, err := ff.Listenner(ctx)
@@ -291,6 +291,7 @@ func createFeatureFlag(serverURL string, payload FeatureFlagPayload) error {
 	}
 
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "service") // SERVICE_CLIENT_AT
 
 	client := &http.Client{Timeout: 10 * time.Second}
 	resp, err := client.Do(req)

@@ -14,6 +14,7 @@ import (
 type FeatureFlagSDK struct {
 	host      string
 	project   string
+	token     string
 	client    *http.Client
 	ffDefault bool
 
@@ -28,6 +29,13 @@ func NewFeatureFlagSDK(hostFF string, project string) *FeatureFlagSDK {
 
 func (c *FeatureFlagSDK) WithEventualConsistency(time time.Duration) *FeatureFlagSDK {
 	c.sleeper = time
+	return c
+}
+
+// WithToken define o token (SDK_CLIENT_AT do servidor) enviado no header
+// Authorization ao buscar as flags.
+func (c *FeatureFlagSDK) WithToken(token string) *FeatureFlagSDK {
+	c.token = token
 	return c
 }
 
@@ -114,13 +122,25 @@ func (ff *FeatureFlagSDK) GetFeatureFlag(key string, sessionID ...string) FFResp
 	return FFResponse{evaluated.Active, nil}
 }
 
-func (ff FeatureFlagSDK) getAllFlags(ctx context.Context) (map[string]Flag, error) {
-	resp, err := http.Get(fmt.Sprintf("%s/featureflag/%s/all", ff.host, ff.project))
+func (ff *FeatureFlagSDK) getAllFlags(ctx context.Context) (map[string]Flag, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("%s/featureflag/%s/all", ff.host, ff.project), nil)
+	if err != nil {
+		return nil, fmt.Errorf("error on create request: %w", err)
+	}
+	if ff.token != "" {
+		req.Header.Set("Authorization", ff.token)
+	}
+
+	resp, err := ff.client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("error on get features flags :%w", err)
 	}
 
 	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("unexpected status %s on get %s", resp.Status, req.URL.Path)
+	}
 
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {

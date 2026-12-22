@@ -11,6 +11,7 @@ import (
 
 type ContenthubSDK struct {
 	host      string
+	token     string
 	client    *http.Client
 	ffDefault Value
 
@@ -25,6 +26,13 @@ func NewContenthubSDK(hostFF string) *ContenthubSDK {
 
 func (c *ContenthubSDK) WithEventualConsistency(time time.Duration) *ContenthubSDK {
 	c.sleeper = time
+	return c
+}
+
+// WithToken define o token (SDK_CLIENT_AT do servidor) enviado no header
+// Authorization ao buscar os conteúdos.
+func (c *ContenthubSDK) WithToken(token string) *ContenthubSDK {
+	c.token = token
 	return c
 }
 
@@ -94,12 +102,24 @@ func (c *ContenthubSDK) Content(key string, sessionID ...string) Result {
 }
 
 func (c *ContenthubSDK) getAllContents(ctx context.Context) (map[string]Content, error) {
-	resp, err := http.Get(fmt.Sprintf("%s/contenthubs", c.host))
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("%s/contenthubs", c.host), nil)
+	if err != nil {
+		return nil, fmt.Errorf("error on create request: %w", err)
+	}
+	if c.token != "" {
+		req.Header.Set("Authorization", c.token)
+	}
+
+	resp, err := c.client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("error on get features Contents :%w", err)
 	}
 
 	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("unexpected status %s on get %s", resp.Status, req.URL.Path)
+	}
 
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {

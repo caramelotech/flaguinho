@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -525,5 +526,25 @@ func TestContenthubSDK_Integration(t *testing.T) {
 	_, err4 := result4.Err()
 	if err4 != ErrNotFoundContenthub {
 		t.Errorf("Content() with non-existent key error = %v, want %v", err4, ErrNotFoundContenthub)
+	}
+}
+
+func TestContenthubSDK_Token(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "sdk-token" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		w.Write([]byte(`[]`))
+	}))
+	defer server.Close()
+
+	if _, err := NewContenthubSDK(server.URL).WithToken("sdk-token").getAllContents(context.Background()); err != nil {
+		t.Errorf("with token: unexpected error %v", err)
+	}
+
+	_, err := NewContenthubSDK(server.URL).getAllContents(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "401") {
+		t.Errorf("without token: error = %v, want it to mention status 401", err)
 	}
 }

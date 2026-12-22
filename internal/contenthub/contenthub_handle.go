@@ -21,7 +21,7 @@ func NewContenthubHandler(service *Service) *ContenthubHandler {
 	handler.routes = map[string]func(w http.ResponseWriter, r *http.Request){
 		fmt.Sprintf("PATCH %s", contenthubRouterPrefix):         middlewares.RequireServiceOrLogin(handler.patchContenthub),
 		fmt.Sprintf("DELETE %s/{key}", contenthubRouterPrefix):  middlewares.RequireServiceOrLogin(handler.deleteContenthub),
-		fmt.Sprintf("GET %ss", contenthubRouterPrefix):          middlewares.RequireServiceOrLogin(handler.getAllContenthub),
+		fmt.Sprintf("GET %ss", contenthubRouterPrefix):          middlewares.RequireReaderOrLogin(handler.getAllContenthub),
 		fmt.Sprintf("GET %s/{key}", contenthubRouterPrefix):     middlewares.RequireServiceOrLogin(handler.getContentHub),
 		fmt.Sprintf("GET %s/sdk/{key}", contenthubRouterPrefix): handler.getContentHubBySDK,
 	}

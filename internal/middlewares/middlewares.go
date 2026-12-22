@@ -176,6 +176,21 @@ func RequireServiceOrLogin(h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+// RequireReaderOrLogin aceita, além do que RequireServiceOrLogin já aceita, o
+// token do SDK (SDK_CLIENT_AT). Use só em rotas de leitura: o token do SDK
+// recebe aqui o acesso de máquina, sem escopo por project.
+func RequireReaderOrLogin(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if authorization := r.Header.Get("Authorization"); authorization != "" && authorization == env.Get().SDKClientAT {
+			ctx := ctxutils.SetContext(r.Context(), EMAIL_KEY, ServiceAccountEmail)
+			h.ServeHTTP(w, r.WithContext(ctx))
+			return
+		}
+
+		RequireServiceOrLogin(h).ServeHTTP(w, r)
+	}
+}
+
 // responseWriter é um wrapper para capturar o status code e o body da response
 type responseWriter struct {
 	http.ResponseWriter
