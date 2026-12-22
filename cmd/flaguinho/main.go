@@ -12,14 +12,11 @@ import (
 
 	"github.com/caramelotech/flaguinho/internal/app"
 	"github.com/caramelotech/flaguinho/internal/env"
+	"github.com/caramelotech/flaguinho/internal/mongodb"
 	"go.mongodb.org/mongo-driver/mongo"
-	"go.mongodb.org/mongo-driver/mongo/options"
 )
 
-const (
-	mongoTimeout    = 10 * time.Second
-	shutdownTimeout = 10 * time.Second
-)
+const shutdownTimeout = 10 * time.Second
 
 func main() {
 	env.Init()
@@ -61,29 +58,15 @@ func openRepositories(ctx context.Context, environment *env.Environment) (app.Re
 		return app.NewRepositoryContainer(), func() {}, nil
 	}
 
-	client, err := connectMongo(ctx, environment.MongoDBURI)
+	client, err := mongodb.Connect(ctx, environment.MongoDBURI)
 	if err != nil {
 		return app.RepositoryContainer{}, nil, err
 	}
 	return app.NewRepositoryContainerMongodb(client, environment.MongoDBName), func() { disconnectMongo(client) }, nil
 }
 
-func connectMongo(ctx context.Context, uri string) (*mongo.Client, error) {
-	ctx, cancel := context.WithTimeout(ctx, mongoTimeout)
-	defer cancel()
-
-	client, err := mongo.Connect(ctx, options.Client().ApplyURI(uri))
-	if err != nil {
-		return nil, fmt.Errorf("connect to MongoDB: %w", err)
-	}
-	if err := client.Ping(ctx, nil); err != nil {
-		return nil, fmt.Errorf("ping MongoDB: %w", err)
-	}
-	return client, nil
-}
-
 func disconnectMongo(client *mongo.Client) {
-	ctx, cancel := context.WithTimeout(context.Background(), mongoTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
 
 	if err := client.Disconnect(ctx); err != nil {
