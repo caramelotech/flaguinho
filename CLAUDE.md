@@ -22,7 +22,7 @@ docker-compose up -d         # full stack: app + MongoDB + mongo-express (:8081)
 make ci                      # run the same validations as CI locally (fmt, test, build, govulncheck)
 ```
 
-CI (`.github/workflows/ci.yml`, Go 1.25) runs on pull requests and pushes to `main`/`master`/`develop`: `gofmt` check, `go test ./... --race`, `go build`, `govulncheck`. On push to `main` it additionally builds/pushes the Docker image, tagged `isaacdsc/featureflag:{short commit sha}`.
+CI (`.github/workflows/ci.yml`, Go version from `go.mod`) runs on pull requests and pushes to `main`/`master`/`develop`: `gofmt` check, `go test ./... --race`, `go build`, `govulncheck`. On push to `main` it additionally builds/pushes the Docker image, tagged `isaacdsc/featureflag:{short commit sha}`.
 
 `loadtest/simple` and `loadtest/changed_status` are **separate Go modules** — `cd` into them before running/building; `go test ./...` at the root does not include them.
 
