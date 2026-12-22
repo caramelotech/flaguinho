@@ -2,16 +2,18 @@ package contenthub
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 
-	"github.com/IsaacDSC/featureflag/pkg/testrepository"
+	"github.com/IsaacDSC/featureflag/sdk/stg"
 )
 
 func TestContentHubRepository(t *testing.T) {
-	const contenthubPath = "contenthub_test.json"
-	ts := testrepository.NewSetupRepositoryTest(contenthubPath)
-	ts.Setup()
-	defer ts.TearDown()
+	contenthubPath := filepath.Join(t.TempDir(), "contenthub.json")
+	if err := os.WriteFile(contenthubPath, []byte("{}"), 0644); err != nil {
+		t.Fatal(err)
+	}
 	repo := NewContentHubRepository(contenthubPath)
 
 	// Arrange
@@ -27,10 +29,10 @@ func TestContentHubRepository(t *testing.T) {
 				"test",
 				"test",
 				"test",
-				SessionsStrategies{
+				stg.SessionsStrategies{
 					{SessionID: "default", Response: "default-value"},
 				},
-				BalancerStrategy{
+				stg.BalancerStrategy{
 					{Weight: 50, Response: "response-a"},
 					{Weight: 50, Response: "response-b"},
 				},

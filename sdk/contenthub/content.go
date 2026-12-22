@@ -4,17 +4,17 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/IsaacDSC/featureflag/internal/contenthub"
+	"github.com/IsaacDSC/featureflag/sdk/stg"
 )
 
 type Value []byte
 
 type Content struct {
-	Key              string                        `json:"key"`
-	Description      string                        `json:"description"`
-	CreatedAt        time.Time                     `json:"created_at"`
-	SessionStrategy  contenthub.SessionsStrategies `json:"session_strategy"`
-	BalancerStrategy contenthub.BalancerStrategy   `json:"balancer_strategy"`
+	Key              string                 `json:"key"`
+	Description      string                 `json:"description"`
+	CreatedAt        time.Time              `json:"created_at"`
+	SessionStrategy  stg.SessionsStrategies `json:"session_strategy"`
+	BalancerStrategy stg.BalancerStrategy   `json:"balancer_strategy"`
 }
 
 func (ff Content) Value() Value {

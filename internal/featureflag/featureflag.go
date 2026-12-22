@@ -18,7 +18,7 @@ type Entity struct {
 }
 
 func (ff Entity) SetStrategy(sessionID string) Entity {
-	ff.Active = ff.Strategies.IsActiveWithStrategy(ff.FlagName, sessionID)
+	ff.Active = ff.Strategies.StrategyBool(ff.FlagName, sessionID)
 	return ff
 }
 

@@ -5,18 +5,19 @@ import (
 	"strings"
 	"time"
 
+	"github.com/IsaacDSC/featureflag/sdk/stg"
 	"github.com/google/uuid"
 )
 
 type Dto struct {
-	ID                 uuid.UUID          `json:"id"`
-	Variable           string             `json:"key"`
-	Value              string             `json:"value"`
-	Description        string             `json:"description"`
-	Active             bool               `json:"active"`
-	CreatedAt          time.Time          `json:"created_at"`
-	SessionsStrategies SessionsStrategies `json:"session_strategy"`
-	BalancerStrategy   BalancerStrategy   `json:"balancer_strategy"`
+	ID                 uuid.UUID              `json:"id"`
+	Variable           string                 `json:"key"`
+	Value              string                 `json:"value"`
+	Description        string                 `json:"description"`
+	Active             bool                   `json:"active"`
+	CreatedAt          time.Time              `json:"created_at"`
+	SessionsStrategies stg.SessionsStrategies `json:"session_strategy"`
+	BalancerStrategy   stg.BalancerStrategy   `json:"balancer_strategy"`
 }
 
 func (c *Dto) ToDomain() (Entity, error) {

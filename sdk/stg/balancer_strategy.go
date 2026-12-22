@@ -1,10 +1,8 @@
-package contenthub
+package stg
 
 import (
 	"errors"
 )
-
-const MaxCalls = 10
 
 type MultipleStrategy struct {
 	Weight   uint `json:"weight" bson:"weight"`
@@ -53,7 +51,7 @@ func (s *BalancerStrategy) Distribution() any {
 		totalCalls += strategies[i].Qtt
 	}
 
-	if totalCalls >= MaxCalls {
+	if totalCalls >= MaxCall {
 		for i := range strategies {
 			(*s)[i].Qtt = 0
 		}
@@ -61,7 +59,7 @@ func (s *BalancerStrategy) Distribution() any {
 	}
 
 	for i := range strategies {
-		expectedCalls := uint(float64(strategies[i].Weight) / float64(totalWeight) * float64(MaxCalls))
+		expectedCalls := uint(float64(strategies[i].Weight) / float64(totalWeight) * float64(MaxCall))
 
 		if strategies[i].Qtt < expectedCalls {
 			strategies[i].Qtt++
@@ -71,7 +69,7 @@ func (s *BalancerStrategy) Distribution() any {
 	}
 
 	for i := range strategies {
-		if totalCalls < MaxCalls {
+		if totalCalls < MaxCall {
 			strategies[i].Qtt++
 			(*s)[i].Qtt = strategies[i].Qtt
 			return strategies[i].Response

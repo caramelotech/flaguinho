@@ -3,6 +3,8 @@ package contenthub
 import (
 	"reflect"
 	"testing"
+
+	"github.com/IsaacDSC/featureflag/sdk/stg"
 )
 
 func TestDto_ToDomain(t *testing.T) {
@@ -36,26 +38,26 @@ func TestDto_ToDomain(t *testing.T) {
 			dto: Dto{
 				Variable: "test-key",
 				Active:   true,
-				BalancerStrategy: BalancerStrategy{
+				BalancerStrategy: stg.BalancerStrategy{
 					{Weight: 30, Response: "response-a"},
 					{Weight: 20, Response: "response-b"},
 				},
 			},
 			wantErr: true,
-			errMsg:  ErrInvalidWeight.Error(),
+			errMsg:  stg.ErrInvalidWeight.Error(),
 		},
 		{
 			name: "should return error when balancer strategy weights sum to more than 100",
 			dto: Dto{
 				Variable: "test-key",
 				Active:   true,
-				BalancerStrategy: BalancerStrategy{
+				BalancerStrategy: stg.BalancerStrategy{
 					{Weight: 60, Response: "response-a"},
 					{Weight: 60, Response: "response-b"},
 				},
 			},
 			wantErr: true,
-			errMsg:  ErrInvalidWeight.Error(),
+			errMsg:  stg.ErrInvalidWeight.Error(),
 		},
 		{
 			name: "should create entity with valid balancer strategy summing to 100",
@@ -63,7 +65,7 @@ func TestDto_ToDomain(t *testing.T) {
 				Variable: "test-key",
 				Active:   true,
 				Value:    "test-value",
-				BalancerStrategy: BalancerStrategy{
+				BalancerStrategy: stg.BalancerStrategy{
 					{Weight: 70, Response: "response-a"},
 					{Weight: 30, Response: "response-b"},
 				},
@@ -95,11 +97,11 @@ func TestDto_ToDomain(t *testing.T) {
 			dto: Dto{
 				Variable: "session-key",
 				Active:   true,
-				SessionsStrategies: SessionsStrategies{
+				SessionsStrategies: stg.SessionsStrategies{
 					{SessionID: "session-1", Response: "response-1"},
 					{SessionID: "session-2", Response: "response-2"},
 				},
-				BalancerStrategy: BalancerStrategy{
+				BalancerStrategy: stg.BalancerStrategy{
 					{Weight: 100, Response: "default"},
 				},
 			},
@@ -122,7 +124,7 @@ func TestDto_ToDomain(t *testing.T) {
 				Variable:    "desc-key",
 				Active:      true,
 				Description: "This is a test description",
-				BalancerStrategy: BalancerStrategy{
+				BalancerStrategy: stg.BalancerStrategy{
 					{Weight: 100, Response: "default"},
 				},
 			},
@@ -138,7 +140,7 @@ func TestDto_ToDomain(t *testing.T) {
 			dto: Dto{
 				Variable: "inactive-key",
 				Active:   false,
-				BalancerStrategy: BalancerStrategy{
+				BalancerStrategy: stg.BalancerStrategy{
 					{Weight: 100, Response: "default"},
 				},
 			},
@@ -154,7 +156,7 @@ func TestDto_ToDomain(t *testing.T) {
 			dto: Dto{
 				Variable: "single-strategy-key",
 				Active:   true,
-				BalancerStrategy: BalancerStrategy{
+				BalancerStrategy: stg.BalancerStrategy{
 					{Weight: 100, Response: "only-response"},
 				},
 			},
@@ -173,7 +175,7 @@ func TestDto_ToDomain(t *testing.T) {
 			dto: Dto{
 				Variable: "multi-strategy-key",
 				Active:   true,
-				BalancerStrategy: BalancerStrategy{
+				BalancerStrategy: stg.BalancerStrategy{
 					{Weight: 50, Response: "response-a"},
 					{Weight: 30, Response: "response-b"},
 					{Weight: 20, Response: "response-c"},
@@ -198,7 +200,7 @@ func TestDto_ToDomain(t *testing.T) {
 			dto: Dto{
 				Variable: "test-key_v2.0",
 				Active:   true,
-				BalancerStrategy: BalancerStrategy{
+				BalancerStrategy: stg.BalancerStrategy{
 					{Weight: 100, Response: "default"},
 				},
 			},
@@ -272,7 +274,7 @@ func TestFromDomain(t *testing.T) {
 			entity: Entity{
 				Variable: "balancer-key",
 				Active:   true,
-				BalancerStrategy: BalancerStrategy{
+				BalancerStrategy: stg.BalancerStrategy{
 					{Weight: 70, Response: "response-a"},
 					{Weight: 30, Response: "response-b"},
 				},
@@ -288,7 +290,7 @@ func TestFromDomain(t *testing.T) {
 			entity: Entity{
 				Variable: "session-key",
 				Active:   true,
-				SessionsStrategies: SessionsStrategies{
+				SessionsStrategies: stg.SessionsStrategies{
 					{SessionID: "session-1", Response: "response-1"},
 				},
 			},
@@ -370,10 +372,10 @@ func TestFromDomain_PreservesAllFields(t *testing.T) {
 		Value:       "complete-value",
 		Description: "complete description",
 		Active:      true,
-		SessionsStrategies: SessionsStrategies{
+		SessionsStrategies: stg.SessionsStrategies{
 			{SessionID: "sess-1", Response: "resp-1"},
 		},
-		BalancerStrategy: BalancerStrategy{
+		BalancerStrategy: stg.BalancerStrategy{
 			{Weight: 100, Response: "default"},
 		},
 	}

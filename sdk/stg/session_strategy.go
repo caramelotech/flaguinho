@@ -1,4 +1,4 @@
-package contenthub
+package stg
 
 import (
 	"errors"

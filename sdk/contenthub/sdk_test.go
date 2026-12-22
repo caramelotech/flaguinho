@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/IsaacDSC/featureflag/internal/contenthub"
+	"github.com/IsaacDSC/featureflag/sdk/stg"
 )
 
 func TestContenthubSDK_Content(t *testing.T) {
@@ -39,7 +39,7 @@ func TestContenthubSDK_Content(t *testing.T) {
 					Key:         "test-content",
 					Description: "test",
 					CreatedAt:   time.Now(),
-					BalancerStrategy: contenthub.BalancerStrategy{
+					BalancerStrategy: stg.BalancerStrategy{
 						{Weight: 100, Response: "response-a", Qtt: 0},
 					},
 				},
@@ -58,7 +58,7 @@ func TestContenthubSDK_Content(t *testing.T) {
 					Key:         "test-content",
 					Description: "test",
 					CreatedAt:   time.Now(),
-					SessionStrategy: contenthub.SessionsStrategies{
+					SessionStrategy: stg.SessionsStrategies{
 						{SessionID: "session-123", Response: "session-response"},
 						{SessionID: "default", Response: "default-response"},
 					},
@@ -78,7 +78,7 @@ func TestContenthubSDK_Content(t *testing.T) {
 					Key:         "test-content",
 					Description: "test",
 					CreatedAt:   time.Now(),
-					SessionStrategy: contenthub.SessionsStrategies{
+					SessionStrategy: stg.SessionsStrategies{
 						{SessionID: "session-456", Response: "other-session"},
 						{SessionID: "default", Response: "default-response"},
 					},
@@ -98,7 +98,7 @@ func TestContenthubSDK_Content(t *testing.T) {
 					Key:         "test-content",
 					Description: "test",
 					CreatedAt:   time.Now(),
-					BalancerStrategy: contenthub.BalancerStrategy{
+					BalancerStrategy: stg.BalancerStrategy{
 						{Weight: 100, Response: map[string]any{"enabled": true, "value": "test"}, Qtt: 0},
 					},
 				},
@@ -462,11 +462,11 @@ func TestContenthubSDK_Integration(t *testing.T) {
 		Key:         "feature1",
 		Description: "Integration test feature",
 		CreatedAt:   time.Now(),
-		BalancerStrategy: contenthub.BalancerStrategy{
+		BalancerStrategy: stg.BalancerStrategy{
 			{Weight: 50, Response: "response-a", Qtt: 0},
 			{Weight: 50, Response: "response-b", Qtt: 0},
 		},
-		SessionStrategy: contenthub.SessionsStrategies{
+		SessionStrategy: stg.SessionsStrategies{
 			{SessionID: "user-123", Response: "user-specific"},
 			{SessionID: "default", Response: "default-response"},
 		},

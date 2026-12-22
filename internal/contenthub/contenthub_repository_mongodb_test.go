@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/IsaacDSC/featureflag/sdk/stg"
 	"github.com/google/uuid"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
@@ -77,10 +78,10 @@ func TestMongoDBRepository_SaveContentHub(t *testing.T) {
 		Description: "test description",
 		Active:      true,
 		CreatedAt:   time.Now(),
-		SessionsStrategies: SessionsStrategies{
+		SessionsStrategies: stg.SessionsStrategies{
 			{SessionID: "default", Response: "default-response"},
 		},
-		BalancerStrategy: BalancerStrategy{
+		BalancerStrategy: stg.BalancerStrategy{
 			{Weight: 50, Response: "response-a"},
 			{Weight: 50, Response: "response-b"},
 		},
@@ -461,12 +462,12 @@ func TestMongoDBRepository_WithStrategies(t *testing.T) {
 		Description: "test with strategies",
 		Active:      true,
 		CreatedAt:   time.Now(),
-		SessionsStrategies: SessionsStrategies{
+		SessionsStrategies: stg.SessionsStrategies{
 			{SessionID: "default", Response: "default-response"},
 			{SessionID: "session-1", Response: "session-1-response"},
 			{SessionID: "session-2", Response: "session-2-response"},
 		},
-		BalancerStrategy: BalancerStrategy{
+		BalancerStrategy: stg.BalancerStrategy{
 			{Weight: 30, Response: "response-a", Qtt: 0},
 			{Weight: 70, Response: "response-b", Qtt: 0},
 		},
