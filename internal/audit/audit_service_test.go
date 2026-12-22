@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/caramelotech/flaguinho/internal/ctxutils"
-	"github.com/caramelotech/flaguinho/internal/middlewares"
 )
 
 type fakeRepository struct {
@@ -22,7 +21,7 @@ func TestService_RecordChange(t *testing.T) {
 		repo := &fakeRepository{}
 		svc := NewAuditService(repo, "feature_flag")
 
-		ctx := ctxutils.SetContext(context.Background(), middlewares.EMAIL_KEY, "alice@example.com")
+		ctx := ctxutils.SetContext(context.Background(), ctxutils.EMAIL_KEY, "alice@example.com")
 		if err := svc.RecordChange(ctx, ActionUpdated, "checkout", "new-flag"); err != nil {
 			t.Fatalf("RecordChange() unexpected error = %v", err)
 		}

@@ -1,7 +1,6 @@
 package middlewares
 
 import (
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -11,58 +10,17 @@ import (
 	"github.com/caramelotech/flaguinho/internal/env"
 )
 
-func TestRedactSensitiveFields(t *testing.T) {
-	tests := []struct {
-		name string
-		body string
-		want string
-	}{
-		{
-			name: "redacts password, keeps other fields",
-			body: `{"email":"alice@example.com","password":"s3cret"}`,
-			want: `{"email":"alice@example.com","password":"***REDACTED***"}`,
-		},
-		{
-			name: "no sensitive field returns the body unchanged",
-			body: `{"flag_name":"checkout","active":true}`,
-			want: `{"flag_name":"checkout","active":true}`,
-		},
-		{
-			name: "empty body returns unchanged",
-			body: "",
-			want: "",
-		},
-		{
-			name: "non-JSON body returns unchanged, no panic",
-			body: "not-json-at-all",
-			want: "not-json-at-all",
-		},
+func TestLogger_CountsRequestsByRoute(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /items/{key}", Logger(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	for _, path := range []string{"/items/a", "/items/b"} {
+		mux.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, path, nil))
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := redactSensitiveFields(tt.body)
-
-			if tt.body == tt.want {
-				// nada a redigir: deve devolver exatamente o mesmo texto, sem
-				// depender de reserialização (preserva ordem/formatação).
-				if got != tt.want {
-					t.Errorf("redactSensitiveFields() = %q, want unchanged %q", got, tt.want)
-				}
-				return
-			}
-
-			var gotMap map[string]any
-			if err := json.Unmarshal([]byte(got), &gotMap); err != nil {
-				t.Fatalf("redactSensitiveFields() produced invalid JSON: %v", err)
-			}
-			if gotMap["password"] != "***REDACTED***" {
-				t.Errorf("password field = %v, want ***REDACTED***", gotMap["password"])
-			}
-			if gotMap["email"] != "alice@example.com" {
-				t.Errorf("email field = %v, want untouched", gotMap["email"])
-			}
-		})
+	if got := requestsTotal.Get("GET /items/{key} 404"); got == nil || got.String() != "2" {
+		t.Errorf("http_requests_total = %v, want 2", got)
 	}
 }
 
@@ -73,7 +31,7 @@ func TestRequireLogin(t *testing.T) {
 	var gotEmail any
 	next := func(w http.ResponseWriter, r *http.Request) {
 		handlerCalled = true
-		gotEmail = ctxutils.GetValueCtx(r.Context(), EMAIL_KEY)
+		gotEmail = ctxutils.GetValueCtx(r.Context(), ctxutils.EMAIL_KEY)
 		w.WriteHeader(http.StatusOK)
 	}
 
@@ -138,7 +96,7 @@ func TestRequireServiceOrLogin(t *testing.T) {
 
 	var gotEmail any
 	next := func(w http.ResponseWriter, r *http.Request) {
-		gotEmail = ctxutils.GetValueCtx(r.Context(), EMAIL_KEY)
+		gotEmail = ctxutils.GetValueCtx(r.Context(), ctxutils.EMAIL_KEY)
 		w.WriteHeader(http.StatusOK)
 	}
 

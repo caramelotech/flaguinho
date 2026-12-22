@@ -17,12 +17,15 @@ import (
 	"go.mongodb.org/mongo-driver/mongo/options"
 )
 
+// maxBodyBytes limita o body de cada requisição.
+const maxBodyBytes = 1 << 20
+
 func init() {
 	env.Init()
 	// Os arquivos JSON só são usados pelo repositório jsonfile; evitamos
 	// criá-los (e falhar caso o caminho seja um diretório) quando o backend
 	// for MongoDB.
-	if env.Get().RepositoryType == "jsonfile" {
+	if env.Get().RepositoryType == env.RepositoryJSONFile {
 		if err := env.PrepareDataFiles(env.FilesPaths); err != nil {
 			log.Fatal(err)
 		}
@@ -33,7 +36,7 @@ func main() {
 	environment := env.Get()
 
 	var repositories app.RepositoryContainer
-	if environment.RepositoryType == "jsonfile" {
+	if environment.RepositoryType == env.RepositoryJSONFile {
 		repositories = app.NewRepositoryContainer()
 	} else {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -50,7 +53,14 @@ func main() {
 			log.Fatalf("Failed to ping MongoDB: %v", err)
 		}
 
-		defer client.Disconnect(ctx)
+		// O ctx acima já terá expirado quando o servidor encerrar.
+		defer func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			if err := client.Disconnect(ctx); err != nil {
+				log.Printf("Failed to disconnect from MongoDB: %v", err)
+			}
+		}()
 
 		repositories = app.NewRepositoryContainerMongodb(client, environment.MongoDBName)
 	}
@@ -60,22 +70,31 @@ func main() {
 	seedAdminUsers(context.Background(), services.UserService, environment.AdminUsers)
 
 	mux := http.NewServeMux()
-	handlers := app.NewHandlers(services)
+	handlers := app.NewHandlers(services, repositories.Ready)
 	for path, handler := range handlers {
 		// mux.HandleFunc(path, middlewares.Authorization(handler))
 		mux.HandleFunc(path, middlewares.Logger(handler))
 	}
 
+	// As rotas valem com e sem /v1; as sem prefixo atendem SDKs já publicados.
+	root := http.NewServeMux()
+	root.Handle("/", mux)
+	root.Handle("/v1/", http.StripPrefix("/v1", mux))
+
 	server := &http.Server{
-		Addr:    ":3000",
-		Handler: mux,
+		Addr:              ":" + environment.Port,
+		Handler:           http.MaxBytesHandler(root, maxBodyBytes),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       2 * time.Minute,
 	}
 
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
 
 	go func() {
-		log.Print("[*] Server started at :3000")
+		log.Printf("[*] Server started at %s", server.Addr)
 		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("Server error: %v", err)
 		}

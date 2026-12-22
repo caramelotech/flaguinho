@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/caramelotech/flaguinho/internal/ctxutils"
-	"github.com/caramelotech/flaguinho/internal/middlewares"
 	"github.com/google/uuid"
 )
 
@@ -21,7 +20,7 @@ func NewAuditService(repo Adapter, domain string) *Service {
 }
 
 func (s Service) RecordChange(ctx context.Context, action, project, entityKey string) error {
-	emailValue, _ := ctxutils.GetValueCtx(ctx, middlewares.EMAIL_KEY).(string)
+	emailValue, _ := ctxutils.GetValueCtx(ctx, ctxutils.EMAIL_KEY).(string)
 
 	return s.repo.Record(ctx, Entity{
 		ID:        uuid.New(),

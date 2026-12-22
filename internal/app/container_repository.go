@@ -1,6 +1,8 @@
 package app
 
 import (
+	"context"
+
 	"github.com/caramelotech/flaguinho/internal/audit"
 	"github.com/caramelotech/flaguinho/internal/contenthub"
 	"github.com/caramelotech/flaguinho/internal/env"
@@ -14,6 +16,8 @@ type RepositoryContainer struct {
 	ContentHubRepository  contenthub.Adapter
 	UserRepository        user.Adapter
 	AuditRepository       audit.Adapter
+	// Ready reporta se o banco responde (GET /ready).
+	Ready func(ctx context.Context) error
 }
 
 func NewRepositoryContainer() RepositoryContainer {
@@ -22,6 +26,7 @@ func NewRepositoryContainer() RepositoryContainer {
 		ContentHubRepository:  contenthub.NewContentHubRepository(env.FilePathContentHub),
 		UserRepository:        user.NewUserRepository(),
 		AuditRepository:       audit.NewAuditRepository(),
+		Ready:                 func(context.Context) error { return nil },
 	}
 }
 
@@ -53,5 +58,6 @@ func NewRepositoryContainerMongodb(client *mongo.Client, mongodbName string) Rep
 		ContentHubRepository:  contentHubRepository,
 		UserRepository:        userRepository,
 		AuditRepository:       auditRepository,
+		Ready:                 func(ctx context.Context) error { return client.Ping(ctx, nil) },
 	}
 }

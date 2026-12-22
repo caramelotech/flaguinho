@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/caramelotech/flaguinho/internal/auth"
@@ -11,10 +12,10 @@ import (
 	"github.com/caramelotech/flaguinho/internal/user"
 )
 
-func NewHandlers(services ServiceContainer) map[string]func(w http.ResponseWriter, r *http.Request) {
+func NewHandlers(services ServiceContainer, ready func(ctx context.Context) error) map[string]func(w http.ResponseWriter, r *http.Request) {
 	output := make(map[string]func(w http.ResponseWriter, r *http.Request))
 
-	for k, v := range health.NewHandler().GetRoutes() {
+	for k, v := range health.NewHandler(ready).GetRoutes() {
 		output[k] = v
 	}
 

@@ -17,7 +17,7 @@ COPY . .
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-w -s" -o server ./cmd/main.go
 
 # Runtime stage
-FROM alpine:latest
+FROM alpine:3.25
 
 WORKDIR /app
 
@@ -43,7 +43,7 @@ EXPOSE 3000
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-    CMD wget --no-verbose --tries=1 --spider http://localhost:3000/ping || exit 1
+    CMD wget --no-verbose --tries=1 --spider http://localhost:${PORT:-3000}/ping || exit 1
 
 # Run the application
 CMD ["./server"]

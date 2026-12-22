@@ -2,10 +2,9 @@ package middlewares
 
 import (
 	"bufio"
-	"bytes"
-	"encoding/json"
 	"errors"
-	"io"
+	"expvar"
+	"fmt"
 	"net"
 	"net/http"
 	"strings"
@@ -21,7 +20,6 @@ const (
 	KEY              = "client"
 	USERNAME_SERVICE = "SERVICE_CLIENT"
 	USERNAME_SDK     = "SDK_CLIENT"
-	EMAIL_KEY        = "current_user_email"
 
 	// SessionCookieName é o cookie de sessão do login humano (distinto do
 	// cookie legado "token" usado pelo fluxo SERVICE_CLIENT/SDK_CLIENT em
@@ -155,7 +153,7 @@ func RequireLogin(h http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 
-		ctx := ctxutils.SetContext(r.Context(), EMAIL_KEY, email)
+		ctx := ctxutils.SetContext(r.Context(), ctxutils.EMAIL_KEY, email)
 		h.ServeHTTP(w, r.WithContext(ctx))
 	}
 }
@@ -167,7 +165,7 @@ func RequireLogin(h http.HandlerFunc) http.HandlerFunc {
 func RequireServiceOrLogin(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if authorization := r.Header.Get("Authorization"); authorization != "" && authorization == env.Get().ServiceClientAT {
-			ctx := ctxutils.SetContext(r.Context(), EMAIL_KEY, ServiceAccountEmail)
+			ctx := ctxutils.SetContext(r.Context(), ctxutils.EMAIL_KEY, ServiceAccountEmail)
 			h.ServeHTTP(w, r.WithContext(ctx))
 			return
 		}
@@ -182,7 +180,7 @@ func RequireServiceOrLogin(h http.HandlerFunc) http.HandlerFunc {
 func RequireReaderOrLogin(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if authorization := r.Header.Get("Authorization"); authorization != "" && authorization == env.Get().SDKClientAT {
-			ctx := ctxutils.SetContext(r.Context(), EMAIL_KEY, ServiceAccountEmail)
+			ctx := ctxutils.SetContext(r.Context(), ctxutils.EMAIL_KEY, ServiceAccountEmail)
 			h.ServeHTTP(w, r.WithContext(ctx))
 			return
 		}
@@ -191,29 +189,15 @@ func RequireReaderOrLogin(h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// responseWriter é um wrapper para capturar o status code e o body da response
+// responseWriter é um wrapper para capturar o status code da response
 type responseWriter struct {
 	http.ResponseWriter
 	statusCode int
-	body       *bytes.Buffer
-}
-
-func newResponseWriter(w http.ResponseWriter) *responseWriter {
-	return &responseWriter{
-		ResponseWriter: w,
-		statusCode:     http.StatusOK,
-		body:           &bytes.Buffer{},
-	}
 }
 
 func (rw *responseWriter) WriteHeader(code int) {
 	rw.statusCode = code
 	rw.ResponseWriter.WriteHeader(code)
-}
-
-func (rw *responseWriter) Write(b []byte) (int, error) {
-	rw.body.Write(b)
-	return rw.ResponseWriter.Write(b)
 }
 
 // Flush implementa http.Flusher
@@ -242,7 +226,7 @@ func (rw *responseWriter) Push(target string, opts *http.PushOptions) error {
 // noLogPrefixes lista os prefixos de rota cujas requisições não devem gerar
 // o log "HTTP Request" — health check e o frontend do dashboard (assets
 // estáticos, poll de navegação) geram ruído sem valor de observabilidade.
-var noLogPrefixes = []string{"/ping", "/dashboard"}
+var noLogPrefixes = []string{"/ping", "/ready", "/metrics", "/dashboard"}
 
 func shouldSkipLog(path string) bool {
 	for _, prefix := range noLogPrefixes {
@@ -253,21 +237,23 @@ func shouldSkipLog(path string) bool {
 	return false
 }
 
-// Logger middleware adiciona logger ao contexto e loga todas as responses
+// Métricas expostas em GET /metrics, por rota e status.
+var (
+	requestsTotal     = expvar.NewMap("http_requests_total")
+	requestDurationMs = expvar.NewMap("http_request_duration_ms_total")
+)
+
+// Logger adiciona o logger ao contexto, loga cada requisição e conta as métricas.
+// Os bodies ficam fora do log: podem ser grandes e conter dados sensíveis.
 func Logger(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		logger := ctxlog.NewLogger(r.Context())
 		if shouldSkipLog(r.URL.Path) {
-			h.ServeHTTP(w, r.WithContext(ctxlog.SetLogger(r.Context(), ctxlog.NewLogger(r.Context()))))
+			h.ServeHTTP(w, r.WithContext(ctxlog.SetLogger(r.Context(), logger)))
 			return
 		}
 
 		start := time.Now()
-
-		// Cria logger e adiciona ao contexto
-		logger := ctxlog.NewLogger(r.Context())
-		ctx := ctxlog.SetLogger(r.Context(), logger)
-
-		// Adiciona informações da request ao logger
 		logger = logger.With(
 			"method", r.Method,
 			"path", r.URL.Path,
@@ -275,70 +261,18 @@ func Logger(h http.HandlerFunc) http.HandlerFunc {
 			"user_agent", r.UserAgent(),
 		)
 
-		// Atualiza o contexto com o logger enriquecido
-		ctx = ctxlog.SetLogger(ctx, logger)
+		rw := &responseWriter{ResponseWriter: w, statusCode: http.StatusOK}
+		h.ServeHTTP(rw, r.WithContext(ctxlog.SetLogger(r.Context(), logger)))
 
-		// Captura a response
-		rw := newResponseWriter(w)
-
-		// Lê o body da request se existir
-		var requestBody string
-		if r.Body != nil {
-			bodyBytes, err := io.ReadAll(r.Body)
-			if err == nil {
-				requestBody = string(bodyBytes)
-				// Restaura o body para ser lido novamente pelo handler
-				r.Body = io.NopCloser(bytes.NewBuffer(bodyBytes))
-			}
-		}
-
-		// Executa o handler com o contexto atualizado
-		h.ServeHTTP(rw, r.WithContext(ctx))
-
-		// Calcula duração
 		duration := time.Since(start)
+		// r.Pattern é a rota registrada, não a URL: o número de chaves é limitado.
+		key := fmt.Sprintf("%s %d", r.Pattern, rw.statusCode)
+		requestsTotal.Add(key, 1)
+		requestDurationMs.Add(key, duration.Milliseconds())
 
-		// Loga a response
 		logger.Info("HTTP Request",
 			"status_code", rw.statusCode,
 			"duration_ms", duration.Milliseconds(),
-			"request_body", redactSensitiveFields(requestBody),
-			"response_body", redactSensitiveFields(rw.body.String()),
 		)
 	}
-}
-
-var sensitiveJSONFields = []string{"password", "password_hash", "current_password", "new_password"}
-
-// redactSensitiveFields tenta decodificar rawBody como um objeto JSON e substitui
-// o valor de qualquer campo sensível de primeiro nível por um placeholder, antes
-// de ir para o log. Corpos que não são um objeto JSON válido (ex.: vazio, ou uma
-// rota sem payload sensível) voltam inalterados.
-func redactSensitiveFields(rawBody string) string {
-	if rawBody == "" {
-		return rawBody
-	}
-
-	var payload map[string]any
-	if err := json.Unmarshal([]byte(rawBody), &payload); err != nil {
-		return rawBody
-	}
-
-	redacted := false
-	for _, field := range sensitiveJSONFields {
-		if _, ok := payload[field]; ok {
-			payload[field] = "***REDACTED***"
-			redacted = true
-		}
-	}
-	if !redacted {
-		return rawBody
-	}
-
-	out, err := json.Marshal(payload)
-	if err != nil {
-		return rawBody // fallback seguro: nunca panica por causa de log
-	}
-
-	return string(out)
 }

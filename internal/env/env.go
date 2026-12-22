@@ -8,10 +8,16 @@ import (
 	"github.com/ilyakaznacheev/cleanenv"
 )
 
+const (
+	RepositoryJSONFile = "jsonfile"
+	RepositoryMongoDB  = "mongodb"
+)
+
 type Environment struct {
 	SecretKey         string            `env:"SECRET_KEY" env-required:"true"`
 	ServiceClientAT   string            `env:"SERVICE_CLIENT_AT" env-required:"true"`
 	SDKClientAT       string            `env:"SDK_CLIENT_AT" env-required:"true"`
+	Port              string            `env:"PORT" env-default:"3000"`
 	RepositoryType    string            `env:"REPOSITORY_TYPE" env-default:"jsonfile"`
 	MongoDBURI        string            `env:"MONGODB_URI"`
 	MongoDBName       string            `env:"MONGODB_NAME"`
@@ -29,6 +35,9 @@ func Init() {
 		env = &Environment{}
 		if err := cleanenv.ReadEnv(env); err != nil {
 			log.Fatalf("Failed to load environment variables: %v", err)
+		}
+		if env.RepositoryType != RepositoryJSONFile && env.RepositoryType != RepositoryMongoDB {
+			log.Fatalf("Invalid REPOSITORY_TYPE %q: use %q or %q", env.RepositoryType, RepositoryJSONFile, RepositoryMongoDB)
 		}
 	})
 }

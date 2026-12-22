@@ -58,7 +58,7 @@ func (h *Handler) GetRoutes() map[string]func(w http.ResponseWriter, r *http.Req
 // desta checagem existir — automação não é escopada por project.
 func (h *Handler) requireProjectAccess(inner http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		emailValue, _ := ctxutils.GetValueCtx(r.Context(), middlewares.EMAIL_KEY).(string)
+		emailValue, _ := ctxutils.GetValueCtx(r.Context(), ctxutils.EMAIL_KEY).(string)
 		if emailValue == middlewares.ServiceAccountEmail {
 			inner(w, r)
 			return
@@ -86,7 +86,7 @@ func (h *Handler) requireProjectAccess(inner http.HandlerFunc) http.HandlerFunc 
 // ficam de fora dessa checagem).
 func (h *Handler) requirePasswordChanged(inner http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		emailValue, _ := ctxutils.GetValueCtx(r.Context(), middlewares.EMAIL_KEY).(string)
+		emailValue, _ := ctxutils.GetValueCtx(r.Context(), ctxutils.EMAIL_KEY).(string)
 		if emailValue == middlewares.ServiceAccountEmail {
 			inner(w, r)
 			return
@@ -281,7 +281,7 @@ func (h *Handler) listProjects(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	emailValue, _ := ctxutils.GetValueCtx(ctx, middlewares.EMAIL_KEY).(string)
+	emailValue, _ := ctxutils.GetValueCtx(ctx, ctxutils.EMAIL_KEY).(string)
 	projects, err = h.filterAccessibleProjects(ctx, emailValue, projects)
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)

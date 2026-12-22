@@ -53,7 +53,7 @@ func (h *Handler) GetRoutes() map[string]func(w http.ResponseWriter, r *http.Req
 func (h *Handler) requireAdmin(inner http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
-		emailValue, _ := ctxutils.GetValueCtx(ctx, middlewares.EMAIL_KEY).(string)
+		emailValue, _ := ctxutils.GetValueCtx(ctx, ctxutils.EMAIL_KEY).(string)
 
 		isAdmin, err := h.service.IsAdmin(ctx, emailValue)
 		if err != nil {
@@ -77,7 +77,7 @@ func (h *Handler) requireAdmin(inner http.HandlerFunc) http.HandlerFunc {
 func (h *Handler) requirePasswordChanged(inner http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
-		emailValue, _ := ctxutils.GetValueCtx(ctx, middlewares.EMAIL_KEY).(string)
+		emailValue, _ := ctxutils.GetValueCtx(ctx, ctxutils.EMAIL_KEY).(string)
 
 		if emailValue == middlewares.ServiceAccountEmail {
 			inner(w, r)
@@ -107,7 +107,7 @@ type ChangePasswordDto struct {
 func (h *Handler) changePassword(w http.ResponseWriter, r *http.Request) {
 	defer r.Body.Close()
 	ctx := r.Context()
-	emailValue, _ := ctxutils.GetValueCtx(ctx, middlewares.EMAIL_KEY).(string)
+	emailValue, _ := ctxutils.GetValueCtx(ctx, ctxutils.EMAIL_KEY).(string)
 
 	var payload ChangePasswordDto
 	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
@@ -321,7 +321,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) me(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	emailValue, _ := ctxutils.GetValueCtx(ctx, middlewares.EMAIL_KEY).(string)
+	emailValue, _ := ctxutils.GetValueCtx(ctx, ctxutils.EMAIL_KEY).(string)
 
 	u, err := h.service.GetByEmail(ctx, emailValue)
 	if err != nil {
