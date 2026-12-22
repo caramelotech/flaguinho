@@ -2,9 +2,10 @@
 ## Content Hub
 
 > **Modelo CP (strong consistency).** Diferente do Feature Flag, o Content Hub
-> **não** é escopado por `project` e serve sempre o valor mais recente. As rotas
-> de escrita/admin têm o middleware de `Authorization` **comentado no momento**,
-> então nenhuma exige token hoje.
+> **não** é escopado por `project` e serve sempre o valor mais recente. O
+> header `Authorization` recebe o valor cru do token: `SERVICE_CLIENT_AT` em todas
+> as rotas administrativas; `SDK_CLIENT_AT` só na listagem. `/contenthub/sdk/{key}`
+> não exige token.
 
 ### Rotas
 
@@ -27,6 +28,7 @@
 
 ```sh
 curl -X PATCH http://localhost:3000/contenthub \
+  -H "Authorization: service" \
   -H "Content-Type: application/json" \
   -d '{
   "key": "homepage_banner",
@@ -123,16 +125,19 @@ curl -X PATCH http://localhost:3000/contenthub \
 
 ```sh
 # Lista todos os conteúdos (note o plural: /contenthubs)
-curl http://localhost:3000/contenthubs
+curl http://localhost:3000/contenthubs \
+  -H "Authorization: sdk"
 
 # Busca um conteúdo (a chave vem do query ?key=)
-curl "http://localhost:3000/contenthub/homepage_banner?key=homepage_banner"
+curl "http://localhost:3000/contenthub/homepage_banner?key=homepage_banner" \
+  -H "Authorization: service"
 
 # Leitura via SDK (a chave vem do path)
 curl http://localhost:3000/contenthub/sdk/homepage_banner
 
 # Remove um conteúdo (a chave vem do query ?key=)
-curl -X DELETE "http://localhost:3000/contenthub/homepage_banner?key=homepage_banner"
+curl -X DELETE "http://localhost:3000/contenthub/homepage_banner?key=homepage_banner" \
+  -H "Authorization: service"
 ```
 
 ### Content Hub Usage
@@ -151,13 +156,14 @@ import (
 	"math/rand"
 	"net/http"
 
-	"github.com/IsaacDSC/featureflag/sdk/contenthub"
+	"github.com/caramelotech/flaguinho/sdk/contenthub"
 )
 
 func main() {
 
 	ctx := context.Background()
-	contenthub := contenthub.NewContenthubSDK("http://localhost:3000")
+	contenthub := contenthub.NewContenthubSDK("http://localhost:3000").
+		WithToken("sdk") // SDK_CLIENT_AT
 
 	go func() {
 		_, err := contenthub.Listenner(ctx)

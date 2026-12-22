@@ -1,4 +1,4 @@
-# Feature Flag
+# Flaguinho
 
 _Simples feature flag / feature toggle_
 
@@ -30,12 +30,17 @@ cp .env_example .env
 O arquivo `.env` contém as seguintes configurações:
 
 ```sh
-export SDK_CLIENT_AT="secret"
+export SECRET_KEY="secret"
+export SERVICE_CLIENT_AT="service"
+export SDK_CLIENT_AT="sdk"
 export MONGODB_URI="mongodb://admin:password@localhost:27017"
 export MONGODB_NAME="featureflag"
 export MONGODB_IDX_TIMEOUT="1s"
 export REPOSITORY_TYPE="mongodb"
+export ADMIN_USERS="admin@example.com:<hash bcrypt>"
 ```
+
+`SERVICE_CLIENT_AT` escreve e administra; `SDK_CLIENT_AT` só lê, e é o token que o SDK recebe em `WithToken`.
 
 > 💡 **Dica:** Se você utiliza [direnv](https://direnv.net/), basta copiar o conteúdo para o arquivo `.envrc` e executar `direnv allow`.
 
@@ -52,7 +57,7 @@ O serviço estará disponível em `http://localhost:3000`.
 ## 📦 Instalação do SDK
 
 ```sh
-go get -u github.com/IsaacDSC/featureflag
+go get -u github.com/caramelotech/flaguinho
 ```
 
 ---

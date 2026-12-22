@@ -4,12 +4,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-Feature-flag / feature-toggle service written in Go (stdlib `net/http`). It exposes two independent domains with different CAP trade-offs:
+Flaguinho is a feature-flag / feature-toggle service written in Go (stdlib `net/http`). It exposes two independent domains with different CAP trade-offs:
 
 - **Feature Flag (AP)** — SDK caches flags in memory and refreshes them via periodic HTTP polling; the app always gets an answer even during network failures (eventual consistency).
 - **Content Hub (CP)** — dynamic content served with strong consistency (always the freshest value).
 
-The repo ships both the **server** (`cmd/`, `internal/`) and the **client SDKs** (`sdk/`) that applications import via `go get github.com/IsaacDSC/featureflag`.
+The repo ships both the **server** (`cmd/`, `internal/`) and the **client SDKs** (`sdk/`) that applications import via `go get github.com/caramelotech/flaguinho`.
 
 ## Commands
 
@@ -38,7 +38,7 @@ Request flow: `cmd/main.go` → `internal/app.NewHandlers` merges route maps fro
 
 Each domain (`internal/featureflag`, `internal/contenthub`) follows the same layering:
 
-- `*_handle.go` — HTTP handlers; owns its route table and URL prefix. Admin routes in both domains are wrapped with `middlewares.RequireServiceOrLogin`; only the flag SDK route (`/featureflag/{project}/sdk/{key}`) uses `middlewares.Authorization` + `middlewares.CheckPermission(...)`.
+- `*_handle.go` — HTTP handlers; owns its route table and URL prefix. Admin routes in both domains are wrapped with `middlewares.RequireServiceOrLogin`, except the two listings the SDKs poll (`GET /featureflag/{project}/all`, `GET /contenthubs`), which use `middlewares.RequireReaderOrLogin` to also accept `SDK_CLIENT_AT`; only the flag SDK route (`/featureflag/{project}/sdk/{key}`) uses `middlewares.Authorization` + `middlewares.CheckPermission(...)`.
 - `*_service.go` — business logic; depends on an `Adapter` (repository) interface and an `Auditor` interface, not concretions.
 - `*_repository.go` (jsonfile) and `*_repository_mongodb.go` (MongoDB) — two implementations of the same `Adapter` interface (`*_interfaces.go`). Mock impls (`*_mock_test.go`) back the tests.
 - `*_dto.go` / `*_fields.go` / `*.go` (Entity) — DTO ↔ domain conversion (`ToDomain` / `DtoFromDomain`) keeps wire format decoupled from the domain entity.
@@ -51,14 +51,14 @@ Each domain (`internal/featureflag`, `internal/contenthub`) follows the same lay
 - There is no server-push channel — flag changes are picked up by the SDK on its next poll. The service layer just persists to the repository on create/update; there is no pub/sub or SSE.
 - The SDK (`sdk/featureflag/sdk.go`) on startup fetches all flags over HTTP into an in-memory map, then `Listenner` runs a periodic `refresh` ticker (interval set by `WithEventualConsistency`) that re-fetches all flags and diffs server vs memory (`filterChangedFlags` / `mergeFlags`) while preserving local strategy call counts (`QtdCall`). `Listenner` blocks until its context is cancelled, so it's typically run in a goroutine.
 
-**Strategy evaluation** (percentage / session-based rollout) is shared logic used both server-side (`Entity.SetStrategy`) and in the SDK (`Flag.ValidateStrategy` / `Balancer` / `Increment`). The strategy types and evaluation live only in `sdk/stg` (including Content Hub's `BalancerStrategy` / `SessionsStrategies`); `internal/strategy` aliases them and adds the DTO. The server may import `sdk/stg`; the SDK must never import `internal/`.
+**Strategy evaluation** (percentage / session-based rollout, only for active flags: `active: false` turns the flag off for everyone) is shared logic used both server-side (`Entity.SetStrategy`) and in the SDK (`Flag.ValidateStrategy` / `Balancer` / `Increment`). The strategy types and evaluation live only in `sdk/stg` (including Content Hub's `BalancerStrategy` / `SessionsStrategies`); `internal/strategy` aliases them and adds the DTO. The server may import `sdk/stg`; the SDK must never import `internal/`.
 
-**Auth model** (`internal/middlewares`): two static bearer tokens map to permissions — `SERVICE_CLIENT_AT` → `SERVICE_CLIENT` (write/admin), `SDK_CLIENT_AT` → `SDK_CLIENT` (SDK read via `/sdk/{key}` routes). `Authorization` reads the `Authorization` header and stores the resolved client name in the request context (`internal/ctxutils`); `CheckPermission` gates the handler on it. `Authentication` is a separate cookie/JWT path (`internal/authutils`) used by `/auth`.
+**Auth model** (`internal/middlewares`): two static bearer tokens map to permissions — `SERVICE_CLIENT_AT` → `SERVICE_CLIENT` (write/admin), `SDK_CLIENT_AT` → `SDK_CLIENT` (SDK read via `/sdk/{key}` routes and the two listings; the SDK sends it via `WithToken`). `Authorization` reads the `Authorization` header and stores the resolved client name in the request context (`internal/ctxutils`); `CheckPermission` gates the handler on it. `Authentication` is a separate cookie/JWT path (`internal/authutils`) used by `/auth`.
 
 **Cross-cutting packages (`internal/`):** `ctxlog` (slog logger carried in context, injected by `middlewares.Logger`), `ctxutils` (typed context get/set), `errorutils` (`NotFoundError` used for `errors.As`-style branching in services/handlers), `mongodb` (client/index helpers).
 
 ## HTTP reference
 
-- Manual request collections: `featureflag_client.http`, `contenthub_client.http` (with `http-client.env.json`).
+- Manual request collection (Bruno): `.bruno/` (setup in `.bruno/README.md`). Update the matching request when an endpoint changes.
 - Runnable examples: `example/featureflag/main.go`, `example/contenthub/main.go`.
 - Domain docs: `docs/FEATURE_FLAG.md`, `docs/CONTENT_HUB.md`, `docs/ARCH.md`, `docs/USAGE_GUIDE.md`.

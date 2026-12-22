@@ -10,7 +10,7 @@ graph TB
     end
 
     subgraph Server
-        API[FeatureFlag Server]
+        API[Flaguinho Server]
     end
 
     subgraph Infrastructure
@@ -31,7 +31,7 @@ graph TB
 ### MongoDB
 Primary database used for persistent storage of feature flags and content hub data. Stores all flag configurations, strategies, and metadata. Supports both read and write operations from the server.
 
-### FeatureFlag Server
+### Flaguinho Server
 The main HTTP server that exposes REST API endpoints for managing feature flags and content hub. It handles:
 - CRUD operations for feature flags
 - Authentication and authorization

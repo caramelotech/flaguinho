@@ -10,11 +10,11 @@
 
 | Método & Path | Descrição | Auth |
 |---|---|---|
-| `PATCH /featureflag/{project}` | Cria/atualiza uma flag | — |
-| `GET /featureflag/{project}/all` | Lista todas as flags do project | — |
-| `GET /featureflag/{project}/{key}` | Busca uma flag (header `session_id` opcional) | `SERVICE_CLIENT` |
+| `PATCH /featureflag/{project}` | Cria/atualiza uma flag | `SERVICE_CLIENT` ou login |
+| `GET /featureflag/{project}/all` | Lista todas as flags do project (usada pelo SDK) | `SDK_CLIENT`, `SERVICE_CLIENT` ou login |
+| `GET /featureflag/{project}/{key}` | Busca uma flag (header `session_id` opcional) | `SERVICE_CLIENT` ou login |
 | `GET /featureflag/{project}/sdk/{key}` | Leitura via SDK (retorna `{"status":"true"}`) | `SDK_CLIENT` |
-| `DELETE /featureflag/{project}/{key}` | Remove uma flag | `SERVICE_CLIENT` |
+| `DELETE /featureflag/{project}/{key}` | Remove uma flag | `SERVICE_CLIENT` ou login |
 
 A autorização é feita pelo header `Authorization` com o valor cru do token
 (`SERVICE_CLIENT_AT` → `SERVICE_CLIENT`; `SDK_CLIENT_AT` → `SDK_CLIENT`). Nos
@@ -26,6 +26,7 @@ _Como criar uma flag do tipo circuit breaker, sem strategy, priorizando simplici
 
 ```sh
 curl -X PATCH http://localhost:3000/featureflag/checkout \
+  -H "Authorization: service" \
   -H "Content-Type: application/json" \
   -d '{"flag_name": "new_name_invalid", "description": "new_description", "active": true}'
 
@@ -37,6 +38,7 @@ _Como criar uma flag com 50%, ou seja, 50% das chamadas ficam ativas e 50% inati
 
 ```sh
 curl -X PATCH http://localhost:3000/featureflag/checkout \
+  -H "Authorization: service" \
   -H "Accept: application/json" \
   -H "Content-Type: application/json" \
   -d '{
@@ -54,6 +56,7 @@ _Como criar uma flag com configuração de sessão, onde apenas quem tem a sess�
 
 ```sh
 curl -X PATCH http://localhost:3000/featureflag/checkout \
+  -H "Authorization: service" \
   -H "Accept: application/json" \
   -H "Content-Type: application/json" \
   -d '{
@@ -65,11 +68,29 @@ curl -X PATCH http://localhost:3000/featureflag/checkout \
   }'
 ```
 
+### Desligar para todos (kill switch)
+
+_Com `active: false` a flag fica desligada para todas as sessões, mesmo com `strategy`. Envie a `strategy` junto para não perder a configuração ao religar: o PATCH substitui os dois campos_
+
+```sh
+curl -X PATCH http://localhost:3000/featureflag/checkout \
+  -H "Authorization: service" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "flag_name": "teste1",
+    "active": false,
+    "strategy": {
+      "percent": 50
+    }
+  }'
+```
+
 ### Listar / buscar / remover
 
 ```sh
 # Lista todas as flags do project
-curl http://localhost:3000/featureflag/checkout/all
+curl http://localhost:3000/featureflag/checkout/all \
+  -H "Authorization: sdk"
 
 # Busca uma flag específica (requer SERVICE_CLIENT)
 curl http://localhost:3000/featureflag/checkout/new_name_invalid \
@@ -101,13 +122,14 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/IsaacDSC/featureflag/sdk/featureflag"
+	"github.com/caramelotech/flaguinho/sdk/featureflag"
 )
 
 func main() {
 
 	ctx := context.Background()
-	ff := featureflag.NewFeatureFlagSDK("http://localhost:3000", "checkout")
+	ff := featureflag.NewFeatureFlagSDK("http://localhost:3000", "checkout").
+		WithToken("sdk") // SDK_CLIENT_AT
 
 	go func() {
 		_, err := ff.Listenner(ctx)
