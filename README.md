@@ -1,13 +1,13 @@
 # Flaguinho
 
-![Banner animado: a flag checkout_v2 liga e desliga, o código troca de checkout e os gophers levantam as placas OK! e NO!](docs/assets/img/flaguinho.gif)
+![Banner animado: a flag checkout_v2 liga e desliga, o código troca de checkout e os gophers levantam as placas OK! e NO!](site/assets/img/flaguinho.gif)
 
 Serviço de feature flags em Go, com SDK. Ligue uma feature, libere para uma parte dos usuários e desligue sem redeploy.
 
 | Serviço | Para que serve | Garantia ([CAP](https://pt.wikipedia.org/wiki/Teorema_CAP)) |
 | --- | --- | --- |
-| [Feature Flag](docs/FEATURE_FLAG.md) | Ligar e desligar features, por percentual ou por sessão | Disponibilidade (AP): o SDK responde da memória, mesmo sem rede |
-| [Content Hub](docs/CONTENT_HUB.md) | Servir conteúdo dinâmico em JSON, por peso ou por sessão | Consistência (CP) na API; o SDK usa cache |
+| [Feature Flag](https://caramelotech.com.br/flaguinho/feature-flags.html) | Ligar e desligar features, por percentual ou por sessão | Disponibilidade (AP): o SDK responde da memória, mesmo sem rede |
+| [Content Hub](https://caramelotech.com.br/flaguinho/content-hub.html) | Servir conteúdo dinâmico em JSON, por peso ou por sessão | Consistência (CP) na API; o SDK usa cache |
 
 ## Começar
 
@@ -62,7 +62,7 @@ if ff.GetFeatureFlag("checkout_v2").Val() {
 }
 ```
 
-Exemplos completos em [`example/`](example).
+Exemplos completos em [`examples/`](examples/README.md).
 
 ## Configuração
 
@@ -81,8 +81,8 @@ O `docker-compose.yml` já define tudo para desenvolvimento. Para rodar fora del
 ## Documentação
 
 - [Site com o guia completo](https://caramelotech.com.br/flaguinho/)
-- [Quando usar](docs/USAGE_GUIDE.md)
-- [Arquitetura](docs/ARCH.md)
+- [Arquitetura, operação e quando usar](https://caramelotech.com.br/flaguinho/architecture.html)
+- [Specs](docs/specs) com as decisões do projeto
 - [Collection do Bruno](.bruno/README.md) para testar a API
 
 ## Desenvolvimento

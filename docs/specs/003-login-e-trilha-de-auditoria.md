@@ -1,6 +1,6 @@
 # 003 — Área de Login e Trilha de Auditoria de Alterações
 
-- **Status:** Draft
+- **Status:** Implementada
 - **Autor:** IsaacDSC
 - **Data:** 2026-07-18
 - **Specs relacionadas:** [002-basic-auth-por-project.md](002-basic-auth-por-project.md)

@@ -51,7 +51,7 @@ Each domain (`internal/featureflag`, `internal/contenthub`) follows the same lay
 
 **Updates via polling:**
 - There is no server-push channel — flag changes are picked up by the SDK on its next poll. The service layer just persists to the repository on create/update; there is no pub/sub or SSE.
-- The SDK (`sdk/featureflag/sdk.go`) on startup fetches all flags over HTTP into an in-memory map, then `Listenner` runs a periodic `refresh` ticker (interval set by `WithEventualConsistency`) that re-fetches all flags and diffs server vs memory (`filterChangedFlags` / `mergeFlags`) while preserving local strategy call counts (`QtdCall`). `Listenner` blocks until its context is cancelled, so it's typically run in a goroutine.
+- The SDK (`sdk/featureflag/sdk.go`) on startup fetches all flags over HTTP into an in-memory map, then `Listenner` runs a periodic `refresh` ticker (interval set by `WithEventualConsistency`) that re-fetches all flags and replaces the whole map, so flags deleted on the server also leave the cache; on error it keeps the last map. `Listenner` blocks until its context is cancelled, so it's typically run in a goroutine.
 
 **Strategy evaluation** (percentage / session-based rollout, only for active flags: `active: false` turns the flag off for everyone) is shared logic used both server-side (`Entity.SetStrategy`) and in the SDK (`Flag.ValidateStrategy` / `Balancer` / `Increment`). The strategy types and evaluation live only in `sdk/stg` (including Content Hub's `BalancerStrategy` / `SessionsStrategies`); `internal/strategy` aliases them and adds the DTO. The server may import `sdk/stg`; the SDK must never import `internal/`.
 
@@ -62,5 +62,6 @@ Each domain (`internal/featureflag`, `internal/contenthub`) follows the same lay
 ## HTTP reference
 
 - Manual request collection (Bruno): `.bruno/` (setup in `.bruno/README.md`). Update the matching request when an endpoint changes.
-- Runnable examples: `example/featureflag/main.go`, `example/contenthub/main.go`.
-- Domain docs: `docs/FEATURE_FLAG.md`, `docs/CONTENT_HUB.md`, `docs/ARCH.md`, `docs/USAGE_GUIDE.md`.
+- Runnable examples: `examples/featureflag/main.go`, `examples/contenthub/main.go` (steps in `examples/README.md`).
+- User guide: static HTML in `site/`, the only folder published to GitHub Pages (`.github/workflows/pages.yml`). Update the matching page when behavior changes.
+- `docs/specs/` holds design specs, a record of decisions at the time they were written; they are not published.

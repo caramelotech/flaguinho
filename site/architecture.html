@@ -108,7 +108,7 @@
             <h3>SDK</h3>
             <p>
               Busca todas as flags na inicialização, mantém mapa em memória e refresca no intervalo de
-              <code>WithEventualConsistency</code>. Diff preserva contadores locais de strategy (<code>QtdCall</code>).
+              <code>WithEventualConsistency</code>. Flags apagadas no servidor também saem do cache.
             </p>
           </div>
           <div class="feature-row">
@@ -133,6 +133,65 @@
           <li><strong>Update:</strong> API persiste no repositório.</li>
           <li><strong>Propagação:</strong> cada SDK pega a mudança no próximo poll (eventual consistency).</li>
         </ol>
+
+        <h2>Operação</h2>
+        <div class="table-wrap" tabindex="0" role="group" aria-label="Rotas de operação">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Rota</th>
+                <th scope="col">Para que serve</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>GET /ping</code></td>
+                <td>Diz se o servidor está no ar (liveness)</td>
+              </tr>
+              <tr>
+                <td><code>GET /ready</code></td>
+                <td>Diz se ele pode receber tráfego (readiness): com MongoDB, testa a conexão</td>
+              </tr>
+              <tr>
+                <td><code>GET /metrics</code></td>
+                <td>Total e duração das requisições por rota e status, em JSON. Exige token de serviço ou login</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          Todas as rotas também respondem em <code>/v1</code>, por exemplo
+          <code>/v1/featureflag/{project}/all</code>. Os caminhos sem versão continuam valendo.
+        </p>
+
+        <h2>Rodar como sidecar</h2>
+        <p>
+          No Kubernetes, o servidor pode rodar no mesmo pod da aplicação. As buscas do SDK ficam locais, e a falha de
+          um servidor afeta só aquele pod. Use MongoDB: com <code>jsonfile</code>, cada pod teria as próprias flags.
+        </p>
+        <div class="code">
+          <div class="code__bar"><span>yaml</span></div>
+          <pre><span class="tok-key">containers</span>:
+  - <span class="tok-key">name</span>: app
+    <span class="tok-key">image</span>: myapp:latest
+  - <span class="tok-key">name</span>: flaguinho
+    <span class="tok-key">image</span>: caramelotech/flaguinho:latest <span class="tok-cm"># em produção, fixe a tag do commit</span>
+    <span class="tok-key">envFrom</span>:
+      - <span class="tok-key">secretRef</span>:
+          <span class="tok-key">name</span>: flaguinho <span class="tok-cm"># tokens, REPOSITORY_TYPE=mongodb e MONGODB_*</span>
+    <span class="tok-key">readinessProbe</span>:
+      <span class="tok-key">httpGet</span>:
+        <span class="tok-key">path</span>: /ready
+        <span class="tok-key">port</span>: 3000</pre>
+        </div>
+
+        <h2>Quando usar</h2>
+        <ul>
+          <li>A aplicação consulta flags o tempo todo e não pode esperar a rede</li>
+          <li>Ela precisa continuar decidindo mesmo com o servidor de flags fora do ar</li>
+          <li>Uma mudança pode levar alguns segundos para chegar a todas as instâncias</li>
+          <li>Cada project tem até algumas centenas de flags, com limpeza das antigas</li>
+        </ul>
 
         <h2>Quando não usar</h2>
         <ul>

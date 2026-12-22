@@ -99,7 +99,7 @@
 
         <div class="callout callout--warn">
           <strong>Atenção:</strong> a lista usa <code>/contenthubs</code> (plural). GET/DELETE ainda
-          aceitam a chave no formato antigo, em <code>?key=</code>.
+          aceitam a chave no formato antigo, em <code>?key=</code>, que tem prioridade sobre o path.
         </div>
 
         <h2>Criar conteúdo com estratégias</h2>
@@ -143,7 +143,8 @@
 
         <h2>SDK</h2>
         <p>Instancie só com o <code>host</code>. O listener carrega <code>/contenthubs</code> e faz polling, então o
-          cache tem consistência eventual. Para o valor mais recente, chame <code>/contenthub/sdk/{key}</code>.</p>
+          cache tem consistência eventual. Para o valor mais recente, chame <code>/contenthub/sdk/{key}</code>.
+          Se o servidor estiver fora do ar na inicialização, a carga é repetida até funcionar.</p>
         <div class="code">
           <div class="code__bar"><span>Go</span></div>
           <pre>hub := contenthub.NewContenthubSDK(<span class="tok-str">"http://localhost:3000"</span>).
