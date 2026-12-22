@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 
 	"github.com/caramelotech/flaguinho/internal/ctxutils"
@@ -67,7 +66,7 @@ func (h *Handler) requireProjectAccess(inner http.HandlerFunc) http.HandlerFunc 
 		project := r.PathValue("project")
 		ok, err := h.checker.HasProjectAccess(r.Context(), emailValue, project)
 		if err != nil {
-			w.WriteHeader(http.StatusInternalServerError)
+			errorutils.WriteHTTP(w, r, err)
 			return
 		}
 		if !ok {
@@ -94,7 +93,7 @@ func (h *Handler) requirePasswordChanged(inner http.HandlerFunc) http.HandlerFun
 
 		must, err := h.checker.MustChangePassword(r.Context(), emailValue)
 		if err != nil {
-			w.WriteHeader(http.StatusInternalServerError)
+			errorutils.WriteHTTP(w, r, err)
 			return
 		}
 		if must {
@@ -113,28 +112,20 @@ func (h *Handler) createOrUpdate(w http.ResponseWriter, r *http.Request) {
 
 	project := r.PathValue("project")
 
-	body, err := io.ReadAll(r.Body)
-	if err != nil {
-		w.WriteHeader(http.StatusBadRequest)
-		return
-	}
-
 	var payload Dto
-	if err := json.Unmarshal(body, &payload); err != nil {
-		w.WriteHeader(http.StatusBadRequest)
+	if err := errorutils.DecodeJSON(r, &payload); err != nil {
+		errorutils.WriteHTTP(w, r, err)
 		return
 	}
 
 	featureflag, err := ToDomain(project, payload)
 	if err != nil {
-		w.WriteHeader(http.StatusBadRequest)
-		w.Write([]byte(err.Error()))
+		errorutils.WriteHTTP(w, r, errorutils.NewValidationError(err.Error()))
 		return
 	}
 
 	if err := h.service.CreateOrUpdate(ctx, project, featureflag); err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		w.Write([]byte(err.Error()))
+		errorutils.WriteHTTP(w, r, err)
 		return
 	}
 
@@ -146,8 +137,7 @@ func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
 
 	project := r.PathValue("project")
 	if err := ValidateProject(project); err != nil {
-		w.WriteHeader(http.StatusBadRequest)
-		w.Write([]byte(err.Error()))
+		errorutils.WriteHTTP(w, r, errorutils.NewValidationError(err.Error()))
 		return
 	}
 
@@ -158,8 +148,7 @@ func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.service.RemoveFeatureFlag(ctx, project, key); err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		w.Write([]byte(err.Error()))
+		errorutils.WriteHTTP(w, r, err)
 		return
 	}
 
@@ -171,16 +160,14 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 
 	project := r.PathValue("project")
 	if err := ValidateProject(project); err != nil {
-		w.WriteHeader(http.StatusBadRequest)
-		w.Write([]byte(err.Error()))
+		errorutils.WriteHTTP(w, r, errorutils.NewValidationError(err.Error()))
 		return
 	}
 
 	key := r.PathValue("key")
 
 	if key == "" {
-		w.WriteHeader(http.StatusInternalServerError)
-		w.Write([]byte("required key params"))
+		errorutils.WriteHTTP(w, r, errorutils.NewValidationError("required key params"))
 		return
 	}
 
@@ -188,22 +175,13 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 	ff, err := h.service.GetFeatureFlag(ctx, project, key, sessionID)
 
 	if err != nil {
-		switch err.(type) {
-		case *errorutils.NotFoundError:
-			w.WriteHeader(http.StatusNotFound)
-			w.Write([]byte("feature flag not found"))
-			return
-		default:
-			w.WriteHeader(http.StatusInternalServerError)
-			w.Write([]byte(err.Error()))
-			return
-		}
+		errorutils.WriteHTTP(w, r, err)
+		return
 	}
 
 	output, err := json.Marshal(DtoFromDomain(ff))
 	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		w.Write([]byte(err.Error()))
+		errorutils.WriteHTTP(w, r, err)
 		return
 	}
 
@@ -217,16 +195,14 @@ func (h *Handler) getFeatureFlagBySDK(w http.ResponseWriter, r *http.Request) {
 
 	project := r.PathValue("project")
 	if err := ValidateProject(project); err != nil {
-		w.WriteHeader(http.StatusBadRequest)
-		w.Write([]byte(err.Error()))
+		errorutils.WriteHTTP(w, r, errorutils.NewValidationError(err.Error()))
 		return
 	}
 
 	key := r.PathValue("key")
 
 	if key == "" {
-		w.WriteHeader(http.StatusInternalServerError)
-		w.Write([]byte("required key params"))
+		errorutils.WriteHTTP(w, r, errorutils.NewValidationError("required key params"))
 		return
 	}
 
@@ -234,16 +210,8 @@ func (h *Handler) getFeatureFlagBySDK(w http.ResponseWriter, r *http.Request) {
 	statusFF, err := h.service.GetFeatureFlagBySDK(ctx, project, key, sessionID)
 
 	if err != nil {
-		switch err.(type) {
-		case *errorutils.NotFoundError:
-			w.WriteHeader(http.StatusNotFound)
-			w.Write([]byte("feature flag not found"))
-			return
-		default:
-			w.WriteHeader(http.StatusInternalServerError)
-			w.Write([]byte(err.Error()))
-			return
-		}
+		errorutils.WriteHTTP(w, r, err)
+		return
 	}
 
 	w.WriteHeader(http.StatusOK)
@@ -276,22 +244,20 @@ func (h *Handler) listProjects(w http.ResponseWriter, r *http.Request) {
 
 	projects, err := h.service.ListProjects(ctx)
 	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		w.Write([]byte(err.Error()))
+		errorutils.WriteHTTP(w, r, err)
 		return
 	}
 
 	emailValue, _ := ctxutils.GetValueCtx(ctx, ctxutils.EMAIL_KEY).(string)
 	projects, err = h.filterAccessibleProjects(ctx, emailValue, projects)
 	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		w.Write([]byte(err.Error()))
+		errorutils.WriteHTTP(w, r, err)
 		return
 	}
 
 	b, err := json.Marshal(projects)
 	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
+		errorutils.WriteHTTP(w, r, err)
 		return
 	}
 
@@ -305,8 +271,7 @@ func (h *Handler) getAll(w http.ResponseWriter, r *http.Request) {
 
 	project := r.PathValue("project")
 	if err := ValidateProject(project); err != nil {
-		w.WriteHeader(http.StatusBadRequest)
-		w.Write([]byte(err.Error()))
+		errorutils.WriteHTTP(w, r, errorutils.NewValidationError(err.Error()))
 		return
 	}
 
@@ -315,8 +280,7 @@ func (h *Handler) getAll(w http.ResponseWriter, r *http.Request) {
 
 	database, err := h.service.GetAllFeatureFlag(ctx, project)
 	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		w.Write([]byte(err.Error()))
+		errorutils.WriteHTTP(w, r, err)
 		return
 	}
 
@@ -327,7 +291,7 @@ func (h *Handler) getAll(w http.ResponseWriter, r *http.Request) {
 
 	b, err := json.Marshal(result)
 	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
+		errorutils.WriteHTTP(w, r, err)
 		return
 	}
 

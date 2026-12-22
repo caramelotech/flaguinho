@@ -57,7 +57,7 @@ func (h *Handler) requireAdmin(inner http.HandlerFunc) http.HandlerFunc {
 
 		isAdmin, err := h.service.IsAdmin(ctx, emailValue)
 		if err != nil {
-			w.WriteHeader(http.StatusInternalServerError)
+			errorutils.WriteHTTP(w, r, err)
 			return
 		}
 		if !isAdmin {
@@ -86,7 +86,7 @@ func (h *Handler) requirePasswordChanged(inner http.HandlerFunc) http.HandlerFun
 
 		must, err := h.service.MustChangePassword(ctx, emailValue)
 		if err != nil {
-			w.WriteHeader(http.StatusInternalServerError)
+			errorutils.WriteHTTP(w, r, err)
 			return
 		}
 		if must {
@@ -110,21 +110,13 @@ func (h *Handler) changePassword(w http.ResponseWriter, r *http.Request) {
 	emailValue, _ := ctxutils.GetValueCtx(ctx, ctxutils.EMAIL_KEY).(string)
 
 	var payload ChangePasswordDto
-	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-		w.WriteHeader(http.StatusBadRequest)
+	if err := errorutils.DecodeJSON(r, &payload); err != nil {
+		errorutils.WriteHTTP(w, r, err)
 		return
 	}
 
 	if err := h.service.ChangePassword(ctx, emailValue, payload.CurrentPassword, payload.NewPassword); err != nil {
-		switch err.(type) {
-		case *errorutils.ValidationError:
-			w.WriteHeader(http.StatusBadRequest)
-		case *errorutils.NotFoundError:
-			w.WriteHeader(http.StatusNotFound)
-		default:
-			w.WriteHeader(http.StatusInternalServerError)
-		}
-		w.Write([]byte(err.Error()))
+		errorutils.WriteHTTP(w, r, err)
 		return
 	}
 
@@ -136,8 +128,8 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
 	var payload CreateUserDto
-	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-		w.WriteHeader(http.StatusBadRequest)
+	if err := errorutils.DecodeJSON(r, &payload); err != nil {
+		errorutils.WriteHTTP(w, r, err)
 		return
 	}
 
@@ -157,13 +149,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.service.Register(ctx, payload.Email, payload.Password, payload.Role, payload.Projects); err != nil {
-		switch err.(type) {
-		case *errorutils.ConflictError:
-			w.WriteHeader(http.StatusConflict)
-		default:
-			w.WriteHeader(http.StatusInternalServerError)
-		}
-		w.Write([]byte(err.Error()))
+		errorutils.WriteHTTP(w, r, err)
 		return
 	}
 
@@ -181,8 +167,8 @@ func (h *Handler) updateAccess(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var payload UpdateAccessDto
-	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-		w.WriteHeader(http.StatusBadRequest)
+	if err := errorutils.DecodeJSON(r, &payload); err != nil {
+		errorutils.WriteHTTP(w, r, err)
 		return
 	}
 
@@ -195,8 +181,7 @@ func (h *Handler) updateAccess(w http.ResponseWriter, r *http.Request) {
 	if payload.Role == RoleMember {
 		users, err := h.service.List(ctx)
 		if err != nil {
-			w.WriteHeader(http.StatusInternalServerError)
-			w.Write([]byte(err.Error()))
+			errorutils.WriteHTTP(w, r, err)
 			return
 		}
 		if isLastAdmin(users, emailInput) {
@@ -207,13 +192,7 @@ func (h *Handler) updateAccess(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.service.UpdateAccess(ctx, emailInput, payload.Role, payload.Projects); err != nil {
-		switch err.(type) {
-		case *errorutils.NotFoundError:
-			w.WriteHeader(http.StatusNotFound)
-		default:
-			w.WriteHeader(http.StatusInternalServerError)
-		}
-		w.Write([]byte(err.Error()))
+		errorutils.WriteHTTP(w, r, err)
 		return
 	}
 
@@ -230,13 +209,7 @@ func (h *Handler) requirePasswordChangeForUser(w http.ResponseWriter, r *http.Re
 	}
 
 	if err := h.service.RequirePasswordChange(ctx, emailInput); err != nil {
-		switch err.(type) {
-		case *errorutils.NotFoundError:
-			w.WriteHeader(http.StatusNotFound)
-		default:
-			w.WriteHeader(http.StatusInternalServerError)
-		}
-		w.Write([]byte(err.Error()))
+		errorutils.WriteHTTP(w, r, err)
 		return
 	}
 
@@ -254,8 +227,7 @@ func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
 
 	users, err := h.service.List(ctx)
 	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		w.Write([]byte(err.Error()))
+		errorutils.WriteHTTP(w, r, err)
 		return
 	}
 
@@ -272,8 +244,7 @@ func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.service.Remove(ctx, emailInput); err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		w.Write([]byte(err.Error()))
+		errorutils.WriteHTTP(w, r, err)
 		return
 	}
 
@@ -303,14 +274,13 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 
 	users, err := h.service.List(ctx)
 	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		w.Write([]byte(err.Error()))
+		errorutils.WriteHTTP(w, r, err)
 		return
 	}
 
 	b, err := json.Marshal(users)
 	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
+		errorutils.WriteHTTP(w, r, err)
 		return
 	}
 
@@ -325,13 +295,13 @@ func (h *Handler) me(w http.ResponseWriter, r *http.Request) {
 
 	u, err := h.service.GetByEmail(ctx, emailValue)
 	if err != nil {
-		w.WriteHeader(http.StatusNotFound)
+		errorutils.WriteHTTP(w, r, err)
 		return
 	}
 
 	b, err := json.Marshal(u)
 	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
+		errorutils.WriteHTTP(w, r, err)
 		return
 	}
 

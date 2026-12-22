@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/caramelotech/flaguinho/internal/errorutils"
 	"github.com/caramelotech/flaguinho/internal/middlewares"
 )
 
@@ -23,7 +24,7 @@ func NewContenthubHandler(service *Service) *ContenthubHandler {
 		fmt.Sprintf("DELETE %s/{key}", contenthubRouterPrefix):  middlewares.RequireServiceOrLogin(handler.deleteContenthub),
 		fmt.Sprintf("GET %ss", contenthubRouterPrefix):          middlewares.RequireReaderOrLogin(handler.getAllContenthub),
 		fmt.Sprintf("GET %s/{key}", contenthubRouterPrefix):     middlewares.RequireServiceOrLogin(handler.getContentHub),
-		fmt.Sprintf("GET %s/sdk/{key}", contenthubRouterPrefix): handler.getContentHubBySDK,
+		fmt.Sprintf("GET %s/sdk/{key}", contenthubRouterPrefix): middlewares.RequireReaderOrLogin(handler.getContentHubBySDK),
 	}
 
 	return handler
@@ -33,26 +34,33 @@ func (h ContenthubHandler) GetRoutes() map[string]func(w http.ResponseWriter, r 
 	return h.routes
 }
 
+// contentKey lê a chave do path. O ?key= tem prioridade porque era a única forma
+// aceita antes, com um segmento qualquer no path.
+func contentKey(r *http.Request) string {
+	if key := r.URL.Query().Get("key"); key != "" {
+		return key
+	}
+	return r.PathValue("key")
+}
+
 func (h ContenthubHandler) patchContenthub(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	defer r.Body.Close()
 
 	var payload Dto
-	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-		w.Write([]byte("error on decode body"))
-		w.WriteHeader(http.StatusBadRequest)
+	if err := errorutils.DecodeJSON(r, &payload); err != nil {
+		errorutils.WriteHTTP(w, r, err)
 		return
 	}
 
 	payloadEntity, err := payload.ToDomain()
 	if err != nil {
-		w.WriteHeader(http.StatusBadRequest)
-		w.Write([]byte(err.Error()))
+		errorutils.WriteHTTP(w, r, errorutils.NewValidationError(err.Error()))
 		return
 	}
 
 	if err := h.service.CreateOrUpdate(ctx, payloadEntity); err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
+		errorutils.WriteHTTP(w, r, err)
 		return
 	}
 
@@ -61,7 +69,7 @@ func (h ContenthubHandler) patchContenthub(w http.ResponseWriter, r *http.Reques
 
 func (h ContenthubHandler) getContentHub(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	key := r.URL.Query().Get("key")
+	key := contentKey(r)
 	if key == "" {
 		w.WriteHeader(http.StatusBadRequest)
 		return
@@ -69,13 +77,13 @@ func (h ContenthubHandler) getContentHub(w http.ResponseWriter, r *http.Request)
 
 	content, err := h.service.GetContentHub(ctx, key)
 	if err != nil {
-		w.WriteHeader(http.StatusNotFound)
+		errorutils.WriteHTTP(w, r, err)
 		return
 	}
 
 	payload := FromDomain(content)
 	if err := json.NewEncoder(w).Encode(payload); err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
+		errorutils.WriteHTTP(w, r, err)
 		return
 	}
 }
@@ -84,7 +92,7 @@ func (h ContenthubHandler) getAllContenthub(w http.ResponseWriter, r *http.Reque
 	ctx := r.Context()
 	contents, err := h.service.GetAllContentHub(ctx)
 	if err != nil {
-		w.WriteHeader(http.StatusNotFound)
+		errorutils.WriteHTTP(w, r, err)
 		return
 	}
 
@@ -94,7 +102,7 @@ func (h ContenthubHandler) getAllContenthub(w http.ResponseWriter, r *http.Reque
 	}
 
 	if err := json.NewEncoder(w).Encode(result); err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
+		errorutils.WriteHTTP(w, r, err)
 		return
 	}
 
@@ -102,14 +110,14 @@ func (h ContenthubHandler) getAllContenthub(w http.ResponseWriter, r *http.Reque
 
 func (h ContenthubHandler) deleteContenthub(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	key := r.URL.Query().Get("key")
+	key := contentKey(r)
 	if key == "" {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
 
 	if err := h.service.RemoveContentHub(ctx, key); err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
+		errorutils.WriteHTTP(w, r, err)
 		return
 	}
 
@@ -117,7 +125,6 @@ func (h ContenthubHandler) deleteContenthub(w http.ResponseWriter, r *http.Reque
 
 }
 
-// TODO: validate and implement this method correctly
 func (h ContenthubHandler) getContentHubBySDK(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	key := r.PathValue("key")
@@ -128,13 +135,13 @@ func (h ContenthubHandler) getContentHubBySDK(w http.ResponseWriter, r *http.Req
 
 	content, err := h.service.GetContentHub(ctx, key)
 	if err != nil {
-		w.WriteHeader(http.StatusNotFound)
+		errorutils.WriteHTTP(w, r, err)
 		return
 	}
 
 	payload := FromDomain(content)
 	if err := json.NewEncoder(w).Encode(payload); err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
+		errorutils.WriteHTTP(w, r, err)
 		return
 	}
 }
