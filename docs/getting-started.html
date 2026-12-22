@@ -3,8 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Começar · featureflag</title>
-    <meta name="description" content="Como subir o servidor featureflag e integrar o SDK Go." />
+    <title>Começar · flaguinho</title>
+    <meta name="description" content="Como subir o servidor flaguinho e integrar o SDK Go." />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -14,39 +14,38 @@
     <link rel="stylesheet" href="assets/css/site.css" />
   </head>
   <body>
+    <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
     <header class="nav">
       <div class="wrap nav__inner">
         <a class="brand" href="index.html">
           <span class="brand__mark" aria-hidden="true"></span>
-          featureflag
+          flaguinho
         </a>
-        <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Abrir menu">☰</button>
-        <ul class="nav__links">
-          <li><a href="index.html">Home</a></li>
-          <li><a href="getting-started.html" aria-current="page">Docs</a></li>
-          <li><a href="feature-flags.html">Flags</a></li>
-          <li><a href="content-hub.html">Content Hub</a></li>
-          <li>
-            <a class="nav__cta" href="https://github.com/IsaacDSC/featureflag" target="_blank" rel="noopener"
-              >GitHub</a
-            >
-          </li>
-        </ul>
+        <button class="nav__toggle" type="button" aria-expanded="false">Menu</button>
+        <nav aria-label="Principal">
+          <ul class="nav__links">
+            <li><a href="index.html">Home</a></li>
+            <li><a href="getting-started.html" aria-current="page">Docs</a></li>
+            <li>
+              <a href="https://github.com/caramelotech/flaguinho" target="_blank" rel="noopener">GitHub</a>
+            </li>
+          </ul>
+        </nav>
       </div>
     </header>
 
     <div class="wrap docs-layout">
-      <aside class="docs-side">
-        <h2>Documentação</h2>
+      <nav class="docs-side" aria-label="Documentação">
+        <p class="docs-side__title">Documentação</p>
         <ul>
           <li><a href="getting-started.html" aria-current="page">Começar</a></li>
           <li><a href="feature-flags.html">Feature Flags</a></li>
           <li><a href="content-hub.html">Content Hub</a></li>
           <li><a href="architecture.html">Arquitetura</a></li>
         </ul>
-      </aside>
+      </nav>
 
-      <article class="docs-main">
+      <main class="docs-main" id="conteudo">
         <h1>Começar</h1>
         <p class="lead">
           Suba o servidor, configure as variáveis obrigatórias e integre o SDK Go na sua aplicação.
@@ -55,19 +54,27 @@
         <div class="steps">
           <div class="step">
             <div>
-              <h3>Clone e ambiente</h3>
+              <h2>Clone e ambiente</h2>
               <p>Copie o exemplo de env e preencha as chaves. O servidor falha no startup se faltar alguma.</p>
               <div class="code">
                 <div class="code__bar">
                   <span>shell</span>
-                  <button type="button" class="code__copy" data-copy="#env-cmd">Copiar</button>
                 </div>
-                <pre id="env-cmd">cp .env_example .env
-
-<span class="tok-cm"># obrigatórias</span>
+                <pre>git clone https://github.com/caramelotech/flaguinho.git
+cd flaguinho
+cp .env_example .env</pre>
+              </div>
+              <div class="code">
+                <div class="code__bar">
+                  <span>.env</span>
+                </div>
+                <pre><span class="tok-cm"># obrigatórias</span>
 SECRET_KEY=...
 SERVICE_CLIENT_AT=...
 SDK_CLIENT_AT=...
+
+<span class="tok-cm"># opcional: primeiro login humano</span>
+ADMIN_USERS=admin@example.com:&lt;hash bcrypt&gt;
 
 <span class="tok-cm"># persistência</span>
 REPOSITORY_TYPE=mongodb   <span class="tok-cm"># ou jsonfile</span>
@@ -79,14 +86,13 @@ MONGODB_NAME=featureflag</pre>
 
           <div class="step">
             <div>
-              <h3>Suba o stack</h3>
+              <h2>Suba o stack</h2>
               <p>Com Docker você sobe app + MongoDB. Sem Docker: <code>go run ./cmd</code> (porta <code>:3000</code>).</p>
               <div class="code">
                 <div class="code__bar">
                   <span>shell</span>
-                  <button type="button" class="code__copy" data-copy="#up-cmd">Copiar</button>
                 </div>
-                <pre id="up-cmd">docker-compose up -d
+                <pre>docker-compose up -d
 <span class="tok-cm"># http://localhost:3000</span></pre>
               </div>
             </div>
@@ -94,29 +100,30 @@ MONGODB_NAME=featureflag</pre>
 
           <div class="step">
             <div>
-              <h3>Instale o SDK</h3>
+              <h2>Instale o SDK</h2>
               <div class="code">
                 <div class="code__bar">
                   <span>shell</span>
-                  <button type="button" class="code__copy" data-copy="#sdk-cmd">Copiar</button>
                 </div>
-                <pre id="sdk-cmd">go get -u github.com/IsaacDSC/featureflag</pre>
+                <pre>go get -u github.com/caramelotech/flaguinho</pre>
               </div>
             </div>
           </div>
 
           <div class="step">
             <div>
-              <h3>Crie uma flag e leia no SDK</h3>
+              <h2>Crie uma flag e leia no SDK</h2>
               <div class="code">
                 <div class="code__bar"><span>curl</span></div>
                 <pre>curl -X PATCH http://localhost:3000/featureflag/checkout \
-  -H "Content-Type: application/json" \
-  -d '{"flag_name":"checkout_v2","description":"novo checkout","active":true}'</pre>
+  -H <span class="tok-str">"Authorization: service"</span> \
+  -H <span class="tok-str">"Content-Type: application/json"</span> \
+  -d '{<span class="tok-key">"flag_name"</span>:<span class="tok-str">"checkout_v2"</span>,<span class="tok-key">"description"</span>:<span class="tok-str">"novo checkout"</span>,<span class="tok-key">"active"</span>:<span class="tok-key">true</span>}'</pre>
               </div>
               <div class="code">
                 <div class="code__bar"><span>Go</span></div>
-                <pre>ff := featureflag.NewFeatureFlagSDK(<span class="tok-str">"http://localhost:3000"</span>, <span class="tok-str">"checkout"</span>)
+                <pre>ff := featureflag.NewFeatureFlagSDK(<span class="tok-str">"http://localhost:3000"</span>, <span class="tok-str">"checkout"</span>).
+  WithToken(<span class="tok-str">"sdk"</span>) <span class="tok-cm">// SDK_CLIENT_AT</span>
 go ff.Listenner(ctx)
 
 if ff.GetFeatureFlag(<span class="tok-str">"checkout_v2"</span>).Val() {
@@ -131,7 +138,8 @@ if ff.GetFeatureFlag(<span class="tok-str">"checkout_v2"</span>).Val() {
         <p>
           Tokens estáticos no header <code>Authorization</code>:
           <code>SERVICE_CLIENT_AT</code> para escrita/admin e
-          <code>SDK_CLIENT_AT</code> para rotas <code>/sdk/{key}</code>.
+          <code>SDK_CLIENT_AT</code> só para leitura, passado ao SDK com <code>WithToken</code>.
+          Nos exemplos eles valem <code>service</code> e <code>sdk</code>.
         </p>
 
         <h2>Próximos passos</h2>
@@ -140,12 +148,12 @@ if ff.GetFeatureFlag(<span class="tok-str">"checkout_v2"</span>).Val() {
           <li><a href="content-hub.html">Content Hub e estratégias</a></li>
           <li><a href="architecture.html">Arquitetura e fluxo de polling</a></li>
         </ul>
-      </article>
+      </main>
     </div>
 
     <footer class="footer">
       <div class="wrap footer__inner">
-        <span>featureflag · docs</span>
+        <span>flaguinho · docs</span>
         <a href="index.html">← Voltar à home</a>
       </div>
     </footer>

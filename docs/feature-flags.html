@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Feature Flags · featureflag</title>
+    <title>Feature Flags · flaguinho</title>
     <meta name="description" content="API e SDK de feature flags: circuit breaker, percentual e session_id." />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -14,39 +14,38 @@
     <link rel="stylesheet" href="assets/css/site.css" />
   </head>
   <body>
+    <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
     <header class="nav">
       <div class="wrap nav__inner">
         <a class="brand" href="index.html">
           <span class="brand__mark" aria-hidden="true"></span>
-          featureflag
+          flaguinho
         </a>
-        <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Abrir menu">☰</button>
-        <ul class="nav__links">
-          <li><a href="index.html">Home</a></li>
-          <li><a href="getting-started.html">Docs</a></li>
-          <li><a href="feature-flags.html" aria-current="page">Flags</a></li>
-          <li><a href="content-hub.html">Content Hub</a></li>
-          <li>
-            <a class="nav__cta" href="https://github.com/IsaacDSC/featureflag" target="_blank" rel="noopener"
-              >GitHub</a
-            >
-          </li>
-        </ul>
+        <button class="nav__toggle" type="button" aria-expanded="false">Menu</button>
+        <nav aria-label="Principal">
+          <ul class="nav__links">
+            <li><a href="index.html">Home</a></li>
+            <li><a href="getting-started.html" aria-current="true">Docs</a></li>
+            <li>
+              <a href="https://github.com/caramelotech/flaguinho" target="_blank" rel="noopener">GitHub</a>
+            </li>
+          </ul>
+        </nav>
       </div>
     </header>
 
     <div class="wrap docs-layout">
-      <aside class="docs-side">
-        <h2>Documentação</h2>
+      <nav class="docs-side" aria-label="Documentação">
+        <p class="docs-side__title">Documentação</p>
         <ul>
           <li><a href="getting-started.html">Começar</a></li>
           <li><a href="feature-flags.html" aria-current="page">Feature Flags</a></li>
           <li><a href="content-hub.html">Content Hub</a></li>
           <li><a href="architecture.html">Arquitetura</a></li>
         </ul>
-      </aside>
+      </nav>
 
-      <article class="docs-main">
+      <main class="docs-main" id="conteudo">
         <h1>Feature Flags</h1>
         <p class="lead">
           Modelo AP: o SDK cacheia flags do <code>project</code> e atualiza por polling. Mudanças chegam no próximo
@@ -62,13 +61,13 @@
         </div>
 
         <h2>Rotas</h2>
-        <div class="table-wrap">
+        <div class="table-wrap" tabindex="0" role="group" aria-label="Rotas">
           <table>
             <thead>
               <tr>
-                <th>Método &amp; path</th>
-                <th>Descrição</th>
-                <th>Auth</th>
+                <th scope="col">Método &amp; path</th>
+                <th scope="col">Descrição</th>
+                <th scope="col">Auth</th>
               </tr>
             </thead>
             <tbody>
@@ -79,8 +78,8 @@
               </tr>
               <tr>
                 <td><code>GET /featureflag/{project}/all</code></td>
-                <td>Lista todas as flags do project</td>
-                <td>SERVICE_CLIENT ou login</td>
+                <td>Lista todas as flags do project (usada pelo SDK)</td>
+                <td>SDK_CLIENT, SERVICE_CLIENT ou login</td>
               </tr>
               <tr>
                 <td><code>GET /featureflag/{project}/{key}</code></td>
@@ -114,11 +113,11 @@
           <div class="code">
             <div class="code__bar"><span>Request</span></div>
             <pre>curl -i -X PATCH http://localhost:3000/featureflag/checkout \
-  -H "Content-Type: application/json" \
-  -H "Authorization: service" \
+  -H <span class="tok-str">"Content-Type: application/json"</span> \
+  -H <span class="tok-str">"Authorization: service"</span> \
   -d '{
-    "flag_name": "checkout_v2",
-    "active": true
+    <span class="tok-key">"flag_name"</span>: <span class="tok-str">"checkout_v2"</span>,
+    <span class="tok-key">"active"</span>: <span class="tok-key">true</span>
   }'</pre>
           </div>
           <div class="code">
@@ -133,12 +132,12 @@
           <div class="code">
             <div class="code__bar"><span>Request</span></div>
             <pre>curl -i -X PATCH http://localhost:3000/featureflag/checkout \
-  -H "Content-Type: application/json" \
-  -H "Authorization: service" \
+  -H <span class="tok-str">"Content-Type: application/json"</span> \
+  -H <span class="tok-str">"Authorization: service"</span> \
   -d '{
-    "flag_name": "rollout_50",
-    "active": true,
-    "strategy": { "percent": 50 }
+    <span class="tok-key">"flag_name"</span>: <span class="tok-str">"rollout_50"</span>,
+    <span class="tok-key">"active"</span>: <span class="tok-key">true</span>,
+    <span class="tok-key">"strategy"</span>: { <span class="tok-key">"percent"</span>: 50 }
   }'</pre>
           </div>
           <div class="code">
@@ -153,14 +152,37 @@
           <div class="code">
             <div class="code__bar"><span>Request</span></div>
             <pre>curl -i -X PATCH http://localhost:3000/featureflag/checkout \
-  -H "Content-Type: application/json" \
-  -H "Authorization: service" \
+  -H <span class="tok-str">"Content-Type: application/json"</span> \
+  -H <span class="tok-str">"Authorization: service"</span> \
   -d '{
-    "flag_name": "beta_users",
-    "active": true,
-    "strategy": {
-      "session_id": ["34eec623-c9f2-494e-bf66-57a85139fd69"]
+    <span class="tok-key">"flag_name"</span>: <span class="tok-str">"beta_users"</span>,
+    <span class="tok-key">"active"</span>: <span class="tok-key">true</span>,
+    <span class="tok-key">"strategy"</span>: {
+      <span class="tok-key">"session_id"</span>: [<span class="tok-str">"34eec623-c9f2-494e-bf66-57a85139fd69"</span>]
     }
+  }'</pre>
+          </div>
+          <div class="code">
+            <div class="code__bar"><span>Response 204</span></div>
+            <pre><span class="tok-cm">HTTP/1.1 204 No Content</span></pre>
+          </div>
+        </div>
+
+        <div class="http-example">
+          <h3>Desligar para todos (kill switch)</h3>
+          <p>
+            Com <code>active: false</code> a flag fica desligada para todas as sessões, mesmo com <code>strategy</code>.
+            Envie a <code>strategy</code> junto para não perder a configuração ao religar.
+          </p>
+          <div class="code">
+            <div class="code__bar"><span>Request</span></div>
+            <pre>curl -i -X PATCH http://localhost:3000/featureflag/checkout \
+  -H <span class="tok-str">"Content-Type: application/json"</span> \
+  -H <span class="tok-str">"Authorization: service"</span> \
+  -d '{
+    <span class="tok-key">"flag_name"</span>: <span class="tok-str">"rollout_50"</span>,
+    <span class="tok-key">"active"</span>: <span class="tok-key">false</span>,
+    <span class="tok-key">"strategy"</span>: { <span class="tok-key">"percent"</span>: 50 }
   }'</pre>
           </div>
           <div class="code">
@@ -178,8 +200,8 @@
           <div class="code">
             <div class="code__bar"><span>Request</span></div>
             <pre>curl -s http://localhost:3000/featureflag/checkout/checkout_v2 \
-  -H "Accept: application/json" \
-  -H "Authorization: service"</pre>
+  -H <span class="tok-str">"Accept: application/json"</span> \
+  -H <span class="tok-str">"Authorization: service"</span></pre>
           </div>
           <div class="code">
             <div class="code__bar"><span>Response 200</span></div>
@@ -196,9 +218,9 @@
           <div class="code">
             <div class="code__bar"><span>Request</span></div>
             <pre>curl -s http://localhost:3000/featureflag/checkout/beta_users \
-  -H "Accept: application/json" \
-  -H "Authorization: service" \
-  -H "session_id: 34eec623-c9f2-494e-bf66-57a85139fd69"</pre>
+  -H <span class="tok-str">"Accept: application/json"</span> \
+  -H <span class="tok-str">"Authorization: service"</span> \
+  -H <span class="tok-str">"session_id: 34eec623-c9f2-494e-bf66-57a85139fd69"</span></pre>
           </div>
           <div class="code">
             <div class="code__bar"><span>Response 200</span></div>
@@ -219,8 +241,8 @@
           <div class="code">
             <div class="code__bar"><span>Request</span></div>
             <pre>curl -s http://localhost:3000/featureflag/checkout/sdk/rollout_50 \
-  -H "Accept: application/json" \
-  -H "Authorization: sdk"</pre>
+  -H <span class="tok-str">"Accept: application/json"</span> \
+  -H <span class="tok-str">"Authorization: sdk"</span></pre>
           </div>
           <div class="code">
             <div class="code__bar"><span>Response 200</span></div>
@@ -234,8 +256,8 @@
           <div class="code">
             <div class="code__bar"><span>Request</span></div>
             <pre>curl -s http://localhost:3000/featureflag/checkout/all \
-  -H "Accept: application/json" \
-  -H "Authorization: service"</pre>
+  -H <span class="tok-str">"Accept: application/json"</span> \
+  -H <span class="tok-str">"Authorization: service"</span></pre>
           </div>
           <div class="code">
             <div class="code__bar"><span>Response 200</span></div>
@@ -275,7 +297,7 @@
           <div class="code">
             <div class="code__bar"><span>Request</span></div>
             <pre>curl -i -X DELETE http://localhost:3000/featureflag/checkout/beta_users \
-  -H "Authorization: service"</pre>
+  -H <span class="tok-str">"Authorization: service"</span></pre>
           </div>
           <div class="code">
             <div class="code__bar"><span>Response 204</span></div>
@@ -305,6 +327,7 @@
         <div class="code">
           <div class="code__bar"><span>Go</span></div>
           <pre>ff := featureflag.NewFeatureFlagSDK(<span class="tok-str">"http://localhost:3000"</span>, <span class="tok-str">"checkout"</span>).
+  WithToken(<span class="tok-str">"sdk"</span>). <span class="tok-cm">// SDK_CLIENT_AT</span>
   WithEventualConsistency(30 * time.Second)
 
 go func() {
@@ -317,12 +340,12 @@ on := ff.GetFeatureFlag(<span class="tok-str">"checkout_v2"</span>).WithDefault(
 pct, err := ff.GetFeatureFlag(<span class="tok-str">"rollout_50"</span>).Err()
 beta, _ := ff.GetFeatureFlag(<span class="tok-str">"beta_users"</span>, sessionID).Err()</pre>
         </div>
-      </article>
+      </main>
     </div>
 
     <footer class="footer">
       <div class="wrap footer__inner">
-        <span>featureflag · docs</span>
+        <span>flaguinho · docs</span>
         <a href="content-hub.html">Content Hub →</a>
       </div>
     </footer>

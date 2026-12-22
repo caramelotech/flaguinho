@@ -25,38 +25,80 @@
     });
   }
 
-  const reveals = document.querySelectorAll(".reveal");
-  if ("IntersectionObserver" in window) {
-    const io = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add("is-visible");
-            io.unobserve(entry.target);
-          }
-        });
-      },
-      { threshold: 0.15 }
-    );
-    reveals.forEach((el) => io.observe(el));
-  } else {
-    reveals.forEach((el) => el.classList.add("is-visible"));
+  // Em telas estreitas o índice das docs rola na horizontal: mostra a aba atual
+  const tab = document.querySelector('.docs-side a[aria-current="page"]');
+  if (tab) {
+    const list = tab.closest("ul");
+    list.scrollLeft = tab.offsetLeft - list.offsetLeft;
   }
 
-  document.querySelectorAll("[data-copy]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      const target = document.querySelector(btn.getAttribute("data-copy"));
-      if (!target) return;
-      try {
-        await navigator.clipboard.writeText(target.textContent.trim());
-        const prev = btn.textContent;
-        btn.textContent = "Copiado";
-        setTimeout(() => {
-          btn.textContent = prev;
-        }, 1400);
-      } catch {
-        btn.textContent = "Erro";
-      }
+  const demo = document.querySelector(".demo");
+  if (demo) {
+    const flag = "checkout_v2";
+    const toggle = demo.querySelector(".switch");
+    const range = demo.querySelector(".demo__range");
+    const grid = demo.querySelector(".demo__grid");
+
+    // Mesmo cálculo de StickyPercent em sdk/stg/strategy.go: FNV-1a 32 bits de "flag:sessão", módulo 100
+    const bucket = (session) => {
+      let h = 0x811c9dc5;
+      for (const ch of `${flag}:${session}`) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193);
+      return (h >>> 0) % 100;
+    };
+    const cells = Array.from({ length: 100 }, (_, i) => {
+      const el = grid.appendChild(document.createElement("i"));
+      return { el, bucket: bucket(`cliente-${i + 1}`) };
     });
+
+    const render = () => {
+      const on = toggle.getAttribute("aria-checked") === "true";
+      const percent = Number(range.value);
+      let count = 0;
+      cells.forEach(({ el, bucket }) => {
+        const active = on && bucket < percent;
+        el.classList.toggle("is-on", active);
+        if (active) count += 1;
+      });
+      range.disabled = !on;
+      demo.querySelector("output").textContent = `${percent}%`;
+      demo.querySelector(".switch__state").textContent = on ? "Ligada" : "Desligada";
+      demo.querySelector(".demo__status").textContent = on
+        ? `${count} de 100 sessões veem a feature`
+        : "Desligada para todo mundo. This is fine.";
+      demo.querySelector(".demo__request").textContent =
+        `PATCH /featureflag/checkout\n{ "flag_name": "${flag}",\n  "active": ${on},\n  "strategy": { "percent": ${percent} } }`;
+    };
+
+    toggle.addEventListener("click", () => {
+      toggle.setAttribute("aria-checked", String(toggle.getAttribute("aria-checked") !== "true"));
+      render();
+    });
+    range.addEventListener("input", render);
+    render();
+    demo.hidden = false;
+  }
+
+  document.querySelectorAll(".code").forEach((code) => {
+    const pre = code.querySelector("pre");
+    const bar = code.querySelector(".code__bar");
+    if (pre.scrollWidth > pre.clientWidth) pre.tabIndex = 0;
+    if (bar.textContent.trim().startsWith("Response")) return;
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "code__copy";
+    btn.textContent = "Copiar";
+    btn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(pre.textContent.trim());
+        btn.textContent = "Copiado";
+      } catch {
+        btn.textContent = "Não foi possível copiar";
+      }
+      setTimeout(() => {
+        btn.textContent = "Copiar";
+      }, 2000);
+    });
+    bar.append(btn);
   });
 })();

@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>featureflag — deploy tranquilo, this is fine</title>
+    <title>flaguinho: feature flags em Go</title>
     <meta
       name="description"
       content="Feature flags em Go para deploy com tranquilidade e segurança. SDK com cache local, rollouts graduais e Content Hub."
@@ -17,222 +17,189 @@
     <link rel="stylesheet" href="assets/css/site.css" />
   </head>
   <body>
+    <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
     <header class="nav">
       <div class="wrap nav__inner">
         <a class="brand" href="index.html" aria-current="page">
           <span class="brand__mark" aria-hidden="true"></span>
-          featureflag
+          flaguinho
         </a>
-        <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Abrir menu">☰</button>
-        <ul class="nav__links">
-          <li><a href="#fine">This is fine</a></li>
-          <li><a href="#cap">CAP</a></li>
-          <li><a href="getting-started.html">Docs</a></li>
-          <li>
-            <a class="nav__cta" href="https://github.com/IsaacDSC/featureflag" target="_blank" rel="noopener"
-              >GitHub</a
-            >
-          </li>
-        </ul>
+        <button class="nav__toggle" type="button" aria-expanded="false">Menu</button>
+        <nav aria-label="Principal">
+          <ul class="nav__links">
+            <li><a href="#como-funciona">Como funciona</a></li>
+            <li><a href="#cap">Flag ou conteúdo</a></li>
+            <li><a href="getting-started.html">Docs</a></li>
+            <li>
+              <a href="https://github.com/caramelotech/flaguinho" target="_blank" rel="noopener">GitHub</a>
+            </li>
+          </ul>
+        </nav>
       </div>
     </header>
 
-    <main>
+    <main id="conteudo">
       <section class="hero wrap">
-        <div class="hero__plane" aria-hidden="true"></div>
-        <div class="hero__meme" aria-hidden="true">
-          <img
-            src="assets/img/this-is-fine-gopher.jpg"
-            alt=""
-            width="1200"
-            height="675"
-          />
-        </div>
-
-        <div class="hero__content">
-          <p class="brand-hero">feature<span>flag</span></p>
-          <h1 class="hero__headline">Deploy com a calma do gopher.</h1>
+        <div>
+          <h1 class="hero__title"><span>Ligue para 10%.</span> <span>Se&nbsp;pegar&nbsp;fogo, desligue.</span></h1>
           <p class="hero__lead">
-            Rollout gradual, kill switch em um PATCH e cache local no SDK.
-            O ambiente pode esquentar — com flags, this is fine.
+            O flaguinho é um serviço de feature flags em Go. Libere uma feature aos poucos e desligue com um PATCH,
+            sem redeploy.
           </p>
           <div class="btn-group">
             <a class="btn btn--primary" href="getting-started.html">Começar agora</a>
-            <a class="btn btn--ghost" href="https://github.com/IsaacDSC/featureflag" target="_blank" rel="noopener"
+            <a class="btn btn--ghost" href="https://github.com/caramelotech/flaguinho" target="_blank" rel="noopener"
               >Ver no GitHub</a
             >
           </div>
         </div>
+
+        <!-- Só aparece com JavaScript (site.js); usa o mesmo cálculo do SDK -->
+        <div class="demo" role="group" aria-label="Demonstração de rollout" hidden>
+          <div class="demo__head">
+            <span class="demo__flag" id="demo-flag">checkout_v2</span>
+            <button class="switch" type="button" role="switch" aria-checked="true" aria-labelledby="demo-flag">
+              <span class="switch__state">Ligada</span>
+              <span class="switch__track" aria-hidden="true"></span>
+            </button>
+          </div>
+          <div class="demo__grid" aria-hidden="true"></div>
+          <p class="demo__status" role="status"></p>
+          <label class="demo__label" for="demo-percent">
+            <span>Percentual do rollout</span>
+            <output for="demo-percent">10%</output>
+          </label>
+          <input class="demo__range" id="demo-percent" type="range" min="1" max="100" value="10" />
+          <pre class="demo__request" tabindex="0" aria-label="Requisição equivalente"></pre>
+        </div>
       </section>
 
-      <section class="fine-band" id="fine">
-        <div class="wrap fine-band__inner">
-          <div class="fine-band__copy reveal">
-            <p class="section__eyebrow">Tranquilidade no deploy</p>
-            <h2 class="section__title">Sem precisar torcer para o café apagar o incêndio.</h2>
-            <p class="section__text">
-              Ligue features por percentual, restrinja por sessão e desligue tudo em segundos se algo der errado.
-              Segurança operacional sem drama — e sem rollback de emergência às 3 da manhã.
-            </p>
-            <p class="fine-quote">this is fine.</p>
-          </div>
-          <figure class="fine-band__art reveal">
-            <img
-              src="assets/img/this-is-fine-gopher.jpg"
-              alt="Gopher do Go no meme This is Fine, sentado calmamente enquanto o ambiente pega fogo"
-              width="1200"
-              height="675"
-            />
-            <figcaption class="fine-band__caption">
-              Sem flags: o deploy é o painel da esquerda. Com featureflag: você controla o fogo.
-            </figcaption>
-          </figure>
+      <section class="section" id="como-funciona">
+        <div class="wrap">
+          <h2 class="section__title">Do PATCH à sua aplicação</h2>
+          <ol class="flow">
+            <li class="flow__step">
+              <div>
+                <h3>Você muda a flag</h3>
+                <p>Um PATCH liga, desliga ou ajusta o rollout. Também dá para liberar só para sessões escolhidas.</p>
+              </div>
+              <div class="code">
+                <div class="code__bar">
+                  <span>shell</span>
+                </div>
+                <pre>curl -X PATCH http://localhost:3000/featureflag/checkout \
+  -H <span class="tok-str">"Authorization: service"</span> \
+  -d '{<span class="tok-key">"flag_name"</span>:<span class="tok-str">"checkout_v2"</span>,<span class="tok-key">"active"</span>:<span class="tok-key">true</span>}'</pre>
+              </div>
+            </li>
+            <li class="flow__step">
+              <div>
+                <h3>O SDK busca a mudança</h3>
+                <p>Ele guarda as flags em memória e consulta o servidor de tempos em tempos, no intervalo que você define.</p>
+              </div>
+              <div class="code">
+                <div class="code__bar">
+                  <span>main.go</span>
+                </div>
+                <pre>ff := featureflag.
+  NewFeatureFlagSDK(<span class="tok-str">"http://localhost:3000"</span>, <span class="tok-str">"checkout"</span>).
+  WithToken(<span class="tok-str">"sdk"</span>).
+  WithEventualConsistency(30 * time.Second)
+
+go ff.Listenner(ctx)</pre>
+              </div>
+            </li>
+            <li class="flow__step">
+              <div>
+                <h3>A aplicação decide na hora</h3>
+                <p>A resposta sai da memória, sem chamada de rede. Se o servidor cair, vale o último valor conhecido.</p>
+              </div>
+              <div class="code">
+                <div class="code__bar">
+                  <span>main.go</span>
+                </div>
+                <pre>if ff.GetFeatureFlag(<span class="tok-str">"checkout_v2"</span>, sessionID).Val() {
+  <span class="tok-cm">// checkout novo</span>
+}</pre>
+              </div>
+            </li>
+          </ol>
         </div>
       </section>
 
       <section class="section" id="cap">
         <div class="wrap">
-          <div class="section__head reveal">
-            <p class="section__eyebrow">Dois domínios · um serviço</p>
-            <h2 class="section__title">Escolha o trade-off CAP certo para cada caso.</h2>
-            <p class="section__text">
-              Feature Flag prioriza disponibilidade. Content Hub prioriza o valor mais fresco. Você usa os dois no
-              mesmo runtime.
-            </p>
+          <div class="section__head">
+            <h2 class="section__title">Flag ou conteúdo?</h2>
+            <p class="section__text">O mesmo servidor atende os dois casos, com garantias diferentes.</p>
           </div>
-          <div class="cap-grid reveal">
-            <article class="cap">
-              <span class="cap__tag">AP · Availability</span>
-              <h3>Feature Flag</h3>
-              <p>
-                O SDK mantém cache local e refresca via HTTP periódico. A aplicação sempre recebe uma resposta — mesmo
-                com falha de rede. Ideal para toggles, A/B e rollouts graduais.
-              </p>
-            </article>
-            <article class="cap">
-              <span class="cap__tag">CP · Consistency</span>
-              <h3>Content Hub</h3>
-              <p>
-                Conteúdo dinâmico com leitura sempre atual. Estratégias por sessão e balanceamento ponderado para
-                banners, configs JSON e experiências personalizadas.
-              </p>
-            </article>
-          </div>
-        </div>
-      </section>
-
-      <section class="section" id="por-que">
-        <div class="wrap split">
-          <div class="reveal">
-            <div class="section__head" style="margin-bottom: 1.5rem">
-              <p class="section__eyebrow">Por que usar</p>
-              <h2 class="section__title">Feito em Go, para times que fazem ship toda semana.</h2>
-              <p class="section__text">
-                Latência baixa, disponibilidade alta e um kill switch quando o café não for suficiente.
-              </p>
-            </div>
-            <div class="feature-list">
-              <div class="feature-row">
-                <h3>Kill switch</h3>
-                <p>Desligue uma feature em produção com um PATCH — sem redeploy, sem pânico.</p>
-              </div>
-              <div class="feature-row">
-                <h3>Rollout seguro</h3>
-                <p>Percentual para A/B e session_id para liberar só quem você escolheu.</p>
-              </div>
-              <div class="feature-row">
-                <h3>Cache local</h3>
-                <p>SDK em memória — tipicamente &lt; 10ms. A app responde mesmo se a rede vacilar.</p>
-              </div>
-              <div class="feature-row">
-                <h3>Multi-project</h3>
-                <p>Flags isoladas por project no path. Times e serviços convivem sem colisão de chaves.</p>
-              </div>
-            </div>
-          </div>
-          <div class="reveal">
-            <div class="code">
-              <div class="code__bar">
-                <span>go get</span>
-                <button type="button" class="code__copy" data-copy="#install-cmd">Copiar</button>
-              </div>
-              <pre id="install-cmd"><span class="tok-cm"># SDK</span>
-go get -u github.com/IsaacDSC/featureflag
-
-<span class="tok-cm"># servidor local</span>
-docker-compose up -d</pre>
-            </div>
-            <div class="code" style="margin-top: 1rem">
-              <div class="code__bar"><span>main.go</span></div>
-              <pre><span class="tok-fn">ff</span> := featureflag.NewFeatureFlagSDK(
-  <span class="tok-str">"http://localhost:3000"</span>,
-  <span class="tok-str">"checkout"</span>,
-)
-
-go ff.Listenner(ctx)
-
-active := ff.GetFeatureFlag(<span class="tok-str">"checkout_v2"</span>).Val()</pre>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section class="section">
-        <div class="wrap">
-          <div class="section__head reveal">
-            <p class="section__eyebrow">Quando usar</p>
-            <h2 class="section__title">Bom encaixe para estes cenários.</h2>
-          </div>
-          <div class="table-wrap reveal">
-            <table>
+          <div class="table-wrap" tabindex="0" role="group" aria-label="Comparação entre Feature Flag e Content Hub">
+            <table class="compare">
               <thead>
                 <tr>
-                  <th>Cenário</th>
-                  <th>Por quê</th>
+                  <td></td>
+                  <th scope="col"><a href="feature-flags.html">Feature Flag</a></th>
+                  <th scope="col"><a href="content-hub.html">Content Hub</a></th>
                 </tr>
               </thead>
               <tbody>
                 <tr>
-                  <td>Apps de alta demanda</td>
-                  <td>Decisões de flag sem latência de rede em cada request</td>
+                  <th scope="row">Responde</th>
+                  <td>Ligado ou desligado</td>
+                  <td>Um conteúdo em JSON</td>
                 </tr>
                 <tr>
-                  <td>Eventual consistency ok</td>
-                  <td>Propagação em segundos via polling é aceitável</td>
+                  <th scope="row">Use para</th>
+                  <td>Kill switch, rollout gradual e teste A/B</td>
+                  <td>Banners, configurações e personalização</td>
                 </tr>
                 <tr>
-                  <td>Conteúdo dinâmico</td>
-                  <td>Content Hub com sessão e pesos para personalização</td>
+                  <th scope="row">Distribui por</th>
+                  <td>Percentual ou <code>session_id</code></td>
+                  <td>Peso ou <code>session_id</code></td>
                 </tr>
                 <tr>
-                  <td>Volume controlado</td>
-                  <td>Melhor com dezenas a centenas de flags por project</td>
+                  <th scope="row">Prioriza (CAP)</th>
+                  <td>Disponibilidade (AP)</td>
+                  <td>Consistência (CP)</td>
+                </tr>
+                <tr>
+                  <th scope="row">Separado por project</th>
+                  <td>Sim</td>
+                  <td>Não</td>
                 </tr>
               </tbody>
             </table>
           </div>
+          <p class="section__note">
+            Funciona melhor com dezenas a centenas de flags por project, em aplicações que aceitam alguns segundos até a
+            mudança chegar.
+          </p>
         </div>
       </section>
 
-      <section class="cta-band">
-        <div class="wrap cta-band__inner reveal">
-          <div>
-            <h2>Pronto para um deploy mais fine?</h2>
-            <p>Suba o servidor, instale o SDK Go e crie sua primeira flag em minutos.</p>
-          </div>
-          <div class="btn-group">
-            <a class="btn btn--primary" href="getting-started.html">Abrir docs</a>
-            <a class="btn btn--ghost" href="feature-flags.html">Feature Flags</a>
-            <a class="btn btn--ghost" href="content-hub.html">Content Hub</a>
-          </div>
+      <section class="section wrap finale" id="fine">
+        <figure class="finale__art">
+          <img
+            src="assets/img/this-is-fine-gopher.jpg"
+            alt="Tirinha em dois quadros: o gopher do Go sentado com um café enquanto a sala pega fogo, dizendo: this is fine"
+            width="1200"
+            height="675"
+            loading="lazy"
+          />
+        </figure>
+        <div>
+          <h2 class="section__title">Deploy na sexta? This is fine.</h2>
+          <p class="section__text">Suba o servidor, instale o SDK Go e crie sua primeira flag em minutos.</p>
+          <a class="btn btn--primary" href="getting-started.html">Criar a primeira flag</a>
         </div>
       </section>
     </main>
 
     <footer class="footer">
       <div class="wrap footer__inner">
-        <span>featureflag · open source · MIT</span>
-        <a href="https://github.com/IsaacDSC/featureflag" target="_blank" rel="noopener">github.com/IsaacDSC/featureflag</a>
+        <span>flaguinho · open source · MIT</span>
+        <a href="https://github.com/caramelotech/flaguinho" target="_blank" rel="noopener">github.com/caramelotech/flaguinho</a>
       </div>
     </footer>
 
