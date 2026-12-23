@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/caramelotech/flaguinho/internal/env"
+	"github.com/caramelotech/flaguinho/internal/user"
 )
 
 func TestContenthubHandler(t *testing.T) {
@@ -19,7 +20,7 @@ func TestContenthubHandler(t *testing.T) {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	for route, handler := range NewContenthubHandler(NewContentHubService(NewContentHubRepository(path), noopAuditor{})).GetRoutes() {
+	for route, handler := range NewContenthubHandler(NewContentHubService(NewContentHubRepository(path), noopAuditor{}), user.NewUserService(nil)).GetRoutes() {
 		mux.HandleFunc(route, handler)
 	}
 

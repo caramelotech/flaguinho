@@ -64,7 +64,7 @@
             <tbody>
               <tr>
                 <td><code>PATCH /contenthub</code></td>
-                <td>Cria/atualiza conteúdo</td>
+                <td>Cria ou substitui o conteúdo inteiro</td>
                 <td>body <code>key</code></td>
               </tr>
               <tr>
@@ -95,6 +95,7 @@
           <strong>Autenticação:</strong> envie <code>Authorization</code> com o valor de <code>SERVICE_CLIENT_AT</code>
           (<code>service</code> nos exemplos). A lista e
           <code>/contenthub/sdk/{key}</code> também aceitam <code>SDK_CLIENT_AT</code> (<code>sdk</code>).
+          No login, qualquer usuário lê, mas só <code>admin</code> cria, altera e remove.
         </div>
 
         <div class="callout callout--warn">
@@ -105,7 +106,8 @@
         <h2>Criar conteúdo com estratégias</h2>
         <p>
           <code>session_strategy</code> devolve respostas por <code>session_id</code> (inclua
-          <code>default</code>). <code>balancer_strategy</code> distribui por peso.
+          <code>default</code>). <code>balancer_strategy</code> distribui por peso. Para alterar, envie todos os campos: o
+          que for omitido volta ao padrão.
         </p>
         <div class="code">
           <div class="code__bar"><span>curl</span></div>

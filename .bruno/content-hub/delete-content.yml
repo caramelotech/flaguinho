@@ -32,7 +32,7 @@ docs: |-
 
   ## Autenticação
 
-  Herdada: token de serviço. Também aceita o cookie `ff_session`.
+  Herdada: token de serviço. Também aceita o cookie `ff_session` de um `admin`, com a senha inicial já trocada.
 
   ## Parâmetros de caminho
 
@@ -46,6 +46,7 @@ docs: |-
   | ------ | ------ |
   | 200 | Removido (com `jsonfile`, também quando o conteúdo não existe) |
   | 401 | Sem token de serviço nem sessão válida |
+  | 403 | Na sessão: usuário não é `admin` ou troca de senha pendente |
   | 404 | Com MongoDB, conteúdo não existe |
 
   ## Efeitos colaterais

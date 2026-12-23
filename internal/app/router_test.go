@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -224,6 +225,69 @@ func testServesSDKs(t *testing.T, a api) {
 
 	eventually(t, "deleted flag gone", func() bool { return !flags.GetFeatureFlag("checkout_v2").WithDefault(false) })
 	eventually(t, "deleted content gone", func() bool { _, err := contents.Content("banner").Err(); return err != nil })
+}
+
+func TestRouter_SaveContentReplacesExisting(t *testing.T) {
+	onEveryBackend(t, testSaveContentReplacesExisting)
+}
+
+func testSaveContentReplacesExisting(t *testing.T, a api) {
+	type content struct {
+		ID, Value, Description string
+		Active                 bool
+		CreatedAt              time.Time                   `json:"created_at"`
+		Sessions               []struct{ Response string } `json:"session_strategy"`
+		Balancer               []struct{ Response string } `json:"balancer_strategy"`
+	}
+	save := func(value string, active string) content {
+		t.Helper()
+		a.expect(http.StatusCreated, token(serviceToken), "PATCH", "/contenthub", `{"key":"banner","value":"`+value+`","description":"`+value+`","active":`+active+`,
+			"session_strategy":[{"session_id":"default","response":"`+value+`"}],
+			"balancer_strategy":[{"weight":100,"response":"`+value+`"}]}`)
+		var saved content
+		decode(t, a.expect(http.StatusOK, token(serviceToken), "GET", "/contenthub/banner", ""), &saved)
+		return saved
+	}
+
+	created, updated := save("old", "true"), save("new", "false")
+
+	if updated.Value != "new" || updated.Description != "new" || updated.Active ||
+		updated.Sessions[0].Response != "new" || updated.Balancer[0].Response != "new" {
+		t.Errorf("updated content = %+v, want every field replaced", updated)
+	}
+	if updated.ID != created.ID || !updated.CreatedAt.Equal(created.CreatedAt) {
+		t.Errorf("updated content = %+v, want the id and created_at of %+v", updated, created)
+	}
+}
+
+func TestRouter_ContentHubAccess(t *testing.T) { onEveryBackend(t, testContentHubAccess) }
+
+func testContentHubAccess(t *testing.T, a api) {
+	const banner = `{"key":"banner","active":true,"balancer_strategy":[{"weight":100,"response":"all"}]}`
+
+	pending := a.login(adminEmail, tempPassword)
+	a.expect(http.StatusForbidden, pending, "PATCH", "/contenthub", banner)
+	a.expect(http.StatusForbidden, pending, "GET", "/contenthubs", "")
+
+	admin := a.loginReplacingTempPassword(adminEmail)
+	a.expect(http.StatusCreated, admin, "PATCH", "/contenthub", banner)
+
+	a.expect(http.StatusCreated, admin, "POST", "/users", `{"email":"`+memberEmail+`","password":"`+tempPassword+`"}`)
+	member := a.loginReplacingTempPassword(memberEmail)
+	for _, path := range []string{"/contenthubs", "/contenthub/banner", "/contenthub/sdk/banner"} {
+		a.expect(http.StatusOK, member, "GET", path, "")
+	}
+	a.expect(http.StatusForbidden, member, "PATCH", "/contenthub", banner)
+	a.expect(http.StatusForbidden, member, "DELETE", "/contenthub/banner", "")
+
+	a.expect(http.StatusOK, admin, "DELETE", "/contenthub/banner", "")
+}
+
+func decode(t *testing.T, content string, v any) {
+	t.Helper()
+	if err := json.Unmarshal([]byte(content), v); err != nil {
+		t.Fatalf("decode %q: %v", content, err)
+	}
 }
 
 func eventually(t *testing.T, what string, condition func() bool) {

@@ -37,7 +37,7 @@ docs: |-
 
   ## Autenticação
 
-  Token de SDK. Também aceita o token de serviço ou o cookie `ff_session`.
+  Token de SDK. Também aceita o token de serviço ou o cookie `ff_session`, com a senha inicial já trocada.
 
   ## Parâmetros de caminho
 
@@ -55,6 +55,7 @@ docs: |-
   | ------ | ------ |
   | 200 | Conteúdo completo, com as strategies |
   | 401 | Sem token nem sessão válida |
+  | 403 | Na sessão: troca de senha pendente |
   | 404 | Conteúdo não existe |
 
   ## Efeitos colaterais

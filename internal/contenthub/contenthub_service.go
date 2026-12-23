@@ -39,13 +39,14 @@ func (ch Service) CreateOrUpdate(ctx context.Context, contenthub Entity) error {
 		}
 	}
 
-	data.Active = contenthub.Active
+	contenthub.ID = data.ID
+	contenthub.CreatedAt = data.CreatedAt
 
-	if err := ch.repository.SaveContentHub(ctx, data); err != nil {
+	if err := ch.repository.SaveContentHub(ctx, contenthub); err != nil {
 		return fmt.Errorf("error on save contenthub: %w", err)
 	}
 
-	ch.recordChange(ctx, actionUpdated, data.Variable)
+	ch.recordChange(ctx, actionUpdated, contenthub.Variable)
 	return nil
 }
 

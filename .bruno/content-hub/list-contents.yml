@@ -24,7 +24,7 @@ runtime:
       code: |-
         test("returns the contents", () => {
           expect(res.status).to.equal(200);
-          expect(res.body === null || Array.isArray(res.body)).to.equal(true);
+          expect(Array.isArray(res.body)).to.equal(true);
         });
 
 settings:
@@ -37,18 +37,19 @@ docs: |-
 
   ## Autenticação
 
-  Token de SDK. Também aceita o token de serviço ou o cookie `ff_session`.
+  Token de SDK. Também aceita o token de serviço ou o cookie `ff_session`, com a senha inicial já trocada.
 
   ## Regras de negócio
 
-  A resposta é `null` quando não há conteúdos.
+  Sem conteúdos, a resposta é `[]`.
 
   ## Respostas
 
   | Status | Quando |
   | ------ | ------ |
-  | 200 | Lista de conteúdos ou `null` |
+  | 200 | Lista de conteúdos |
   | 401 | Sem token nem sessão válida |
+  | 403 | Na sessão: troca de senha pendente |
   | 500 | Falha ao ler o repositório |
 
   ## Efeitos colaterais

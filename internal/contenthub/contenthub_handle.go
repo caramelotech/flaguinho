@@ -1,6 +1,7 @@
 package contenthub
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -12,19 +13,26 @@ import (
 type ContenthubHandler struct {
 	routes  map[string]func(w http.ResponseWriter, r *http.Request)
 	service *Service
+	checker UserChecker
+}
+
+type UserChecker interface {
+	IsAdmin(ctx context.Context, email string) (bool, error)
+	MustChangePassword(ctx context.Context, email string) (bool, error)
 }
 
 const contenthubRouterPrefix = "/contenthub"
 
-func NewContenthubHandler(service *Service) *ContenthubHandler {
+func NewContenthubHandler(service *Service, checker UserChecker) *ContenthubHandler {
 	handler := new(ContenthubHandler)
 	handler.service = service
+	handler.checker = checker
 	handler.routes = map[string]func(w http.ResponseWriter, r *http.Request){
-		fmt.Sprintf("PATCH %s", contenthubRouterPrefix):         middlewares.RequireServiceOrLogin(handler.patchContenthub),
-		fmt.Sprintf("DELETE %s/{key}", contenthubRouterPrefix):  middlewares.RequireServiceOrLogin(handler.deleteContenthub),
-		fmt.Sprintf("GET %ss", contenthubRouterPrefix):          middlewares.RequireReaderOrLogin(handler.getAllContenthub),
-		fmt.Sprintf("GET %s/{key}", contenthubRouterPrefix):     middlewares.RequireServiceOrLogin(handler.getContentHub),
-		fmt.Sprintf("GET %s/sdk/{key}", contenthubRouterPrefix): middlewares.RequireReaderOrLogin(handler.getContentHubBySDK),
+		fmt.Sprintf("PATCH %s", contenthubRouterPrefix):         middlewares.RequireServiceOrLogin(handler.requirePasswordChanged(handler.requireAdmin(handler.patchContenthub))),
+		fmt.Sprintf("DELETE %s/{key}", contenthubRouterPrefix):  middlewares.RequireServiceOrLogin(handler.requirePasswordChanged(handler.requireAdmin(handler.deleteContenthub))),
+		fmt.Sprintf("GET %ss", contenthubRouterPrefix):          middlewares.RequireReaderOrLogin(handler.requirePasswordChanged(handler.getAllContenthub)),
+		fmt.Sprintf("GET %s/{key}", contenthubRouterPrefix):     middlewares.RequireServiceOrLogin(handler.requirePasswordChanged(handler.getContentHub)),
+		fmt.Sprintf("GET %s/sdk/{key}", contenthubRouterPrefix): middlewares.RequireReaderOrLogin(handler.requirePasswordChanged(handler.getContentHubBySDK)),
 	}
 
 	return handler
@@ -32,6 +40,14 @@ func NewContenthubHandler(service *Service) *ContenthubHandler {
 
 func (h ContenthubHandler) GetRoutes() map[string]func(w http.ResponseWriter, r *http.Request) {
 	return h.routes
+}
+
+func (h ContenthubHandler) requireAdmin(inner http.HandlerFunc) http.HandlerFunc {
+	return middlewares.RequireAdmin(h.checker.IsAdmin, inner)
+}
+
+func (h ContenthubHandler) requirePasswordChanged(inner http.HandlerFunc) http.HandlerFunc {
+	return middlewares.RequirePasswordChanged(h.checker.MustChangePassword, inner)
 }
 
 // contentKey lê a chave do path. O ?key= tem prioridade porque era a única forma
@@ -96,7 +112,7 @@ func (h ContenthubHandler) getAllContenthub(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	var result []Entity
+	result := make([]Entity, 0, len(contents))
 	for _, entity := range contents {
 		result = append(result, entity)
 	}

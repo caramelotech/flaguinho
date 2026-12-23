@@ -33,7 +33,7 @@ docs: |-
 
   ## Autenticação
 
-  Herdada: token de serviço. Também aceita o cookie `ff_session`.
+  Herdada: token de serviço. Também aceita o cookie `ff_session`, com a senha inicial já trocada.
 
   ## Parâmetros de caminho
 
@@ -51,6 +51,7 @@ docs: |-
   | ------ | ------ |
   | 200 | Conteúdo completo, com as strategies |
   | 401 | Sem token de serviço nem sessão válida |
+  | 403 | Na sessão: troca de senha pendente |
   | 404 | Conteúdo não existe |
 
   ## Efeitos colaterais
