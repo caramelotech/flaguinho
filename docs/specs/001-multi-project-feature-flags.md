@@ -7,6 +7,11 @@
 
 > **Nota de implementação (2026-07-10):** entregue conforme a seção 5. Decisões tomadas nas questões em aberto: (1) jsonfile usa **mapa aninhado** `map[project]map[flag]Entity` em arquivo único; (2) rota de listagem é `GET /featureflag/{project}/all`; (3) `project` validado por formato `^[a-z0-9][a-z0-9-]{0,63}$` (sem allowlist); (4) binding token↔project e Content Hub ficam para specs futuras. **Migração de dados não é necessária** — o serviço já nasce no formato multi-project.
 
+> **Atualização (2026-12-22):** o que mudou depois da entrega. O texto abaixo é o registro da época.
+> - **Redis e SSE foram removidos.** As partes sobre pub/sub, canais por project e `GET /events/...` (seções 1 a 6) não valem mais: o SDK recebe mudanças só por polling de `GET /featureflag/{project}/all`.
+> - **Acesso humano por project existe:** usuários `member` só acessam os projects liberados (ver spec 003). O vínculo entre token de SDK e project continua em aberto (spec 002).
+> - **Caminhos:** `pkg/` e `cmd/containers/` foram para `internal/`.
+
 ## 1. Contexto e Problema
 
 Hoje o domínio de Feature Flag é **global e single-tenant**. O prefixo de rota é fixo em `internal/featureflag/featureflag_handle.go:18`:
@@ -164,8 +169,8 @@ type Adapter interface {
 
 ## 9. Questões em Aberto
 
-- [ ] jsonfile: mapa aninhado (`map[project]map[flag]Entity`) num só arquivo **ou** arquivo-por-project? (contenção vs. simplicidade)
+- [x] jsonfile: mapa aninhado (`map[project]map[flag]Entity`) num só arquivo **ou** arquivo-por-project? (contenção vs. simplicidade) **Mapa aninhado em arquivo único.**
 - [ ] Vincular token ↔ project (autorização por contexto) — nesta spec ou em uma subsequente de segurança?
-- [ ] Precisamos validar `project` contra uma allowlist (projects pré-registrados) ou aceitar qualquer identificador com formato válido?
+- [x] Precisamos validar `project` contra uma allowlist (projects pré-registrados) ou aceitar qualquer identificador com formato válido? **Só formato, sem allowlist.**
 - [ ] Content Hub deve seguir o mesmo padrão numa spec irmã?
 ```

@@ -1,9 +1,17 @@
 # 002 — Basic Auth por project via env (`AUTHS`)
 
-- **Status:** Draft
+- **Status:** Draft, precisa de revisão antes de implementar
 - **Autor:** IsaacDSC
 - **Data:** 2026-07-11
 - **Specs relacionadas:** [001-multi-project-feature-flags.md](001-multi-project-feature-flags.md)
+
+> **Atualização (2026-12-22):** parte do problema descrito já foi resolvida, e o contexto abaixo está desatualizado.
+> - `GET /featureflag/{project}/all` não é mais público: exige `SDK_CLIENT_AT`, `SERVICE_CLIENT_AT` ou login.
+> - O SDK Go já envia o token, com `WithToken`.
+> - `PATCH /featureflag/{project}` exige token de serviço ou login (spec 003).
+> - **O que ainda falta:** o `SDK_CLIENT_AT` é global e lê todos os projects.
+>
+> **A decidir:** segredos em `AUTHS` exigem redeploy para criar ou trocar uma credencial, o que não combina com um backoffice. A alternativa é guardar chaves por project no banco, com hash. A comparação `username == project` e o uso de tempo constante continuam úteis nos dois casos.
 
 ## 1. Contexto e Problema
 
@@ -192,7 +200,7 @@ fmt.Sprintf("GET %s/sdk/{key}", featureFlagPrefix): middlewares.AuthorizationByP
 
 ## 10. Questões em Aberto
 
-- [ ] `PATCH /featureflag/{project}` hoje está sem nenhum middleware (gap pré-existente, `featureflag_handle.go:24`) — corrigir numa spec/PR de segurança separado, ou já aproveitar este ciclo?
+- [x] `PATCH /featureflag/{project}` hoje está sem nenhum middleware (gap pré-existente, `featureflag_handle.go:24`) — corrigir numa spec/PR de segurança separado, ou já aproveitar este ciclo? **Resolvido na spec 003.**
 - [ ] Vale unificar também as rotas administrativas (`SERVICE_CLIENT_AT`) para um segredo por project no futuro, ou o token global de admin é aceitável permanentemente?
 - [ ] Rotação de segredo (`AUTHS`) sem downtime — hoje exige redeploy; se isso virar dor operacional, precisa de spec própria (ex.: suportar 2 segredos válidos por project durante a janela de rotação).
 - [ ] O endpoint `GET /featureflag/{project}/sdk/{key}` não é chamado pelo SDK atual (só `/all`) — mantê-lo com a nova auth mesmo sem uso real, ou avaliar removê-lo em spec separada?

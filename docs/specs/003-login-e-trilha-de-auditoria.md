@@ -5,6 +5,15 @@
 - **Data:** 2026-07-18
 - **Specs relacionadas:** [002-basic-auth-por-project.md](002-basic-auth-por-project.md)
 
+> **Atualização (2026-12-22):** a implementação foi além desta spec. O texto abaixo é o registro da época.
+> - **Papéis:** existem `admin` e `member`. Só `admin` gerencia usuários; `member` acessa apenas os projects liberados. A seção 2 listava isso como não-objetivo.
+> - **Senha:** o usuário troca a própria senha em `PATCH /me/password`, e a troca é obrigatória no primeiro acesso.
+> - **Logs:** os corpos de requisição e resposta não são mais logados, então a redação da seção 6.12 deixou de existir.
+> - **Login:** há limite de tentativas por IP e email.
+> - **Listagens:** `GET .../all` e `GET /contenthubs` também aceitam login; `GET /featureflag/projects` exige token de serviço ou login.
+> - **Content Hub:** a escrita por login exige `admin`, porque o conteúdo não tem project (muda a seção 6.6).
+> - **Caminhos:** `pkg/` e `cmd/containers/` foram para `internal/`.
+
 ## 1. Contexto e Problema
 
 Hoje não existe nenhum conceito de **usuário humano** no sistema. Levantamento no código (`internal/`, `pkg/`) não encontra nenhuma struct `User`/`Account`, nenhum campo `email`, nenhuma tabela de credenciais. Toda a "autenticação" existente é feita via segredos estáticos de máquina:
@@ -608,8 +617,8 @@ logger.Info("HTTP Request",
 
 ## 10. Questões em Aberto
 
-- [ ] Como esta spec interage com a spec 002 (Basic Auth por project em `GET .../all`): o dashboard hoje chama `GET /featureflag/{project}/all` diretamente do browser para listar flags. Quando a spec 002 for implementada, essa chamada vai exigir Basic Auth por project — o dashboard (autenticado por login humano) precisa de outro caminho (proxy no backend? sessão de login também satisfaz `AuthorizationByProject`?). Não resolvido aqui para não acoplar as duas specs antes da 002 ser implementada.
+- [x] Como esta spec interage com a spec 002 (Basic Auth por project em `GET .../all`): o dashboard hoje chama `GET /featureflag/{project}/all` diretamente do browser para listar flags. Quando a spec 002 for implementada, essa chamada vai exigir Basic Auth por project — o dashboard (autenticado por login humano) precisa de outro caminho (proxy no backend? sessão de login também satisfaz `AuthorizationByProject`?). Não resolvido aqui para não acoplar as duas specs antes da 002 ser implementada. **A rota aceita login ou token.**
 - [ ] `email = "service-account"` como sentinela para chamadas via `SERVICE_CLIENT_AT` é aceitável, ou deveríamos aposentar o token estático nas rotas administrativas em favor de só login humano (com uma exceção separada para automação, ex. contas de serviço nomeadas em `internal/user`)?
 - [ ] Auditoria best-effort (não transacional) é aceitável para v1, ou alterações regulatórias/compliance exigem garantia mais forte (ex.: outbox pattern, falha da escrita se a auditoria falhar)?
 - [ ] Vale a pena já expor `GET /audit` (consulta) nesta v1, mesmo que só para uso interno via curl, ou fica mesmo para uma spec futura de "tela de histórico"?
-- [ ] Self-service de troca de senha (não-objetivo desta v1) deve entrar em uma spec própria assim que houver mais de um ou dois admins usando o sistema no dia a dia?
+- [x] Self-service de troca de senha (não-objetivo desta v1) deve entrar em uma spec própria assim que houver mais de um ou dois admins usando o sistema no dia a dia? **Entregue: `PATCH /me/password`.**
