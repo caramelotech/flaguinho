@@ -56,19 +56,19 @@ docs: |-
   | ----- | ---- | ----------- | ------ |
   | `flag_name` | string | sim | Não pode ser vazio |
   | `active` | boolean | não | Padrão `false`; com `false`, a flag fica desligada para todos, mesmo com strategy |
-  | `strategy.percent` | number | não | 0 a 100; a faixa não é validada |
+  | `strategy.percent` | number | não | 0 a 100, senão 400 |
   | `strategy.session_id` | string[] | não | Sessões que recebem `true` |
 
   ## Regras de negócio
 
-  Se a flag já existe, substitui `active` e `strategy`: omitir a strategy remove a anterior. O `project` vem do caminho; o do corpo é ignorado.
+  Se a flag já existe, substitui `active` e `strategy`. Omitir a strategy mantém a anterior; enviar `{}` remove. O `project` vem do caminho; o do corpo é ignorado.
 
   ## Respostas
 
   | Status | Quando |
   | ------ | ------ |
   | 204 | Criada ou atualizada, sem corpo |
-  | 400 | JSON inválido, `project` inválido ou `flag_name` vazio |
+  | 400 | JSON inválido, `project` inválido, `flag_name` vazio ou `percent` fora de 0 a 100 |
   | 401 | Sem token de serviço nem sessão válida |
   | 403 | Na sessão: sem acesso ao project ou troca de senha pendente |
 

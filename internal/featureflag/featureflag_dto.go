@@ -10,10 +10,10 @@ import (
 )
 
 type Dto struct {
-	Project    string               `json:"project"`
-	FlagName   string               `json:"flag_name"`
-	Active     bool                 `json:"active"`
-	Strategies strategy.StrategyDto `json:"strategy,omitempty"`
+	Project    string                `json:"project"`
+	FlagName   string                `json:"flag_name"`
+	Active     bool                  `json:"active"`
+	Strategies *strategy.StrategyDto `json:"strategy,omitempty"`
 }
 
 func ToDomain(project string, input Dto) (Entity, error) {
@@ -25,26 +25,30 @@ func ToDomain(project string, input Dto) (Entity, error) {
 		return Entity{}, errors.New("flag name is required")
 	}
 
-	strategy, err := input.Strategies.ToDomain()
-	if err != nil {
-		return Entity{}, err
+	var strategies strategy.Strategy
+	if input.Strategies != nil {
+		var err error
+		if strategies, err = input.Strategies.ToDomain(); err != nil {
+			return Entity{}, err
+		}
 	}
 
 	return Entity{
 		ID:         uuid.New(),
 		Project:    project,
 		FlagName:   input.FlagName,
-		Strategies: strategy,
+		Strategies: strategies,
 		Active:     input.Active,
 		CreatedAt:  time.Now(),
 	}, nil
 }
 
 func DtoFromDomain(ff Entity) Dto {
+	strategies := strategy.StrategyFromDomain(ff.Strategies)
 	return Dto{
 		Project:    ff.Project,
 		FlagName:   ff.FlagName,
 		Active:     ff.Active,
-		Strategies: strategy.StrategyFromDomain(ff.Strategies),
+		Strategies: &strategies,
 	}
 }

@@ -101,7 +101,8 @@ func (h *Handler) createOrUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.service.CreateOrUpdate(ctx, project, featureflag); err != nil {
+	keepStrategy := payload.Strategies == nil
+	if err := h.service.CreateOrUpdate(ctx, project, featureflag, keepStrategy); err != nil {
 		errorutils.WriteHTTP(w, r, err)
 		return
 	}
@@ -261,7 +262,7 @@ func (h *Handler) getAll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var result []Entity
+	result := make([]Entity, 0, len(database))
 	for _, entity := range database {
 		result = append(result, entity)
 	}

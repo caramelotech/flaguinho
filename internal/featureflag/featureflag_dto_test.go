@@ -37,7 +37,7 @@ func TestToDomain(t *testing.T) {
 			input: Dto{
 				FlagName:   "test-flag",
 				Active:     true,
-				Strategies: strategy.StrategyDto{},
+				Strategies: &strategy.StrategyDto{},
 			},
 			wantErr: false,
 			check: func(t *testing.T, entity Entity) {
@@ -63,7 +63,7 @@ func TestToDomain(t *testing.T) {
 			input: Dto{
 				FlagName:   "inactive-flag",
 				Active:     false,
-				Strategies: strategy.StrategyDto{},
+				Strategies: &strategy.StrategyDto{},
 			},
 			wantErr: false,
 			check: func(t *testing.T, entity Entity) {
@@ -80,7 +80,7 @@ func TestToDomain(t *testing.T) {
 			input: Dto{
 				FlagName: "percent-flag",
 				Active:   true,
-				Strategies: strategy.StrategyDto{
+				Strategies: &strategy.StrategyDto{
 					Percent: 50.0,
 				},
 			},
@@ -102,7 +102,7 @@ func TestToDomain(t *testing.T) {
 			input: Dto{
 				FlagName: "session-flag",
 				Active:   true,
-				Strategies: strategy.StrategyDto{
+				Strategies: &strategy.StrategyDto{
 					SessionsID: []string{"session-1", "session-2"},
 				},
 			},
@@ -130,7 +130,7 @@ func TestToDomain(t *testing.T) {
 			input: Dto{
 				FlagName: "combined-flag",
 				Active:   true,
-				Strategies: strategy.StrategyDto{
+				Strategies: &strategy.StrategyDto{
 					Percent:    75.0,
 					SessionsID: []string{"session-1"},
 				},

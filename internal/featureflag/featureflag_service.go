@@ -23,7 +23,7 @@ func NewFeatureflagService(repository Adapter, auditor Auditor) *Service {
 	return &Service{repository: repository, auditor: auditor}
 }
 
-func (ff Service) CreateOrUpdate(ctx context.Context, project string, featureflag Entity) error {
+func (ff Service) CreateOrUpdate(ctx context.Context, project string, featureflag Entity, keepStrategy bool) error {
 	flag, err := ff.repository.GetFF(ctx, project, featureflag.FlagName)
 
 	if err != nil {
@@ -40,7 +40,9 @@ func (ff Service) CreateOrUpdate(ctx context.Context, project string, featurefla
 	}
 
 	flag.Active = featureflag.Active
-	flag.Strategies = featureflag.Strategies
+	if !keepStrategy {
+		flag.Strategies = featureflag.Strategies
+	}
 
 	if err := ff.repository.SaveFF(ctx, project, flag); err != nil {
 		return fmt.Errorf("error on save in repository: %w", err)

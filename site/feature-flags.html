@@ -127,7 +127,7 @@
 
         <div class="http-example">
           <h3>Criar com percentual (A/B)</h3>
-          <p>50% das avaliações ativas, 50% inativas — útil para rollout gradual.</p>
+          <p>50% das avaliações ativas, 50% inativas — útil para rollout gradual. Aceita de 0 a 100.</p>
           <div class="code">
             <div class="code__bar"><span>Request</span></div>
             <pre>curl -i -X PATCH http://localhost:3000/featureflag/checkout \
@@ -171,7 +171,8 @@
           <h3>Desligar para todos (kill switch)</h3>
           <p>
             Com <code>active: false</code> a flag fica desligada para todas as sessões, mesmo com <code>strategy</code>.
-            Envie a <code>strategy</code> junto para não perder a configuração ao religar.
+            Sem o campo <code>strategy</code>, a configuração atual é mantida para quando você religar. Para removê-la,
+            envie <code>"strategy": {}</code>.
           </p>
           <div class="code">
             <div class="code__bar"><span>Request</span></div>
@@ -180,8 +181,7 @@
   -H <span class="tok-str">"Authorization: service"</span> \
   -d '{
     <span class="tok-key">"flag_name"</span>: <span class="tok-str">"rollout_50"</span>,
-    <span class="tok-key">"active"</span>: <span class="tok-key">false</span>,
-    <span class="tok-key">"strategy"</span>: { <span class="tok-key">"percent"</span>: 50 }
+    <span class="tok-key">"active"</span>: <span class="tok-key">false</span>
   }'</pre>
           </div>
           <div class="code">

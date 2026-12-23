@@ -9,9 +9,15 @@ type StrategyDto struct {
 	Percent    float64  `json:"percent,omitempty"`
 }
 
+var ErrInvalidPercent = errors.New("strategy percent must be between 0 and 100")
+
 var ErrSessionStrategy = errors.New("invalid strategy, chosen strategy with session or strategy with percent")
 
 func (s StrategyDto) ToDomain() (Strategy, error) {
+	if s.Percent < 0 || s.Percent > 100 {
+		return Strategy{}, ErrInvalidPercent
+	}
+
 	// if s.Percent > float64(0) && len(s.SessionsID) > 0 {
 	// 	return Strategy{}, ErrSessionStrategy
 	// }

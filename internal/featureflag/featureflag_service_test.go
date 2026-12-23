@@ -105,7 +105,7 @@ func TestFeatureflagService_CreateOrUpdate(t *testing.T) {
 				auditor:    noopAuditor{},
 			}
 			tt.args.behavior(tt.args.featureflag)
-			if err := repo.CreateOrUpdate(context.Background(), "proj-a", tt.args.featureflag); (err != nil) != tt.wantErr {
+			if err := repo.CreateOrUpdate(context.Background(), "proj-a", tt.args.featureflag, false); (err != nil) != tt.wantErr {
 				t.Errorf("CreateOrUpdate() error = %v, wantErr %v", err, tt.wantErr)
 			}
 		})

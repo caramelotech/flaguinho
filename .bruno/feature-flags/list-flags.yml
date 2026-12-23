@@ -24,7 +24,7 @@ runtime:
       code: |-
         test("returns the flags", () => {
           expect(res.status).to.equal(200);
-          expect(res.body === null || Array.isArray(res.body)).to.equal(true);
+          expect(Array.isArray(res.body)).to.equal(true);
         });
 
 settings:
@@ -47,13 +47,13 @@ docs: |-
 
   ## Regras de negócio
 
-  Mostra o `active` gravado e a strategy, sem avaliá-la. A resposta é `null` quando não há flags.
+  Mostra o `active` gravado e a strategy, sem avaliá-la. Sem flags, a resposta é `[]`.
 
   ## Respostas
 
   | Status | Quando |
   | ------ | ------ |
-  | 200 | Lista de flags ou `null` |
+  | 200 | Lista de flags |
   | 400 | `project` inválido |
   | 401 | Sem token nem sessão válida |
   | 403 | Na sessão: sem acesso ao project ou troca de senha pendente |

@@ -227,6 +227,56 @@ func testServesSDKs(t *testing.T, a api) {
 	eventually(t, "deleted content gone", func() bool { _, err := contents.Content("banner").Err(); return err != nil })
 }
 
+func TestRouter_SaveFlagKeepsOmittedStrategy(t *testing.T) {
+	onEveryBackend(t, testSaveFlagKeepsOmittedStrategy)
+}
+
+func testSaveFlagKeepsOmittedStrategy(t *testing.T, a api) {
+	service := token(serviceToken)
+	savedPercent := func() float64 {
+		t.Helper()
+		var flag struct {
+			Strategy struct{ Percent float64 }
+		}
+		decode(t, a.expect(http.StatusOK, service, "GET", "/featureflag/checkout/rollout", ""), &flag)
+		return flag.Strategy.Percent
+	}
+
+	a.expect(http.StatusNoContent, service, "PATCH", "/featureflag/checkout", `{"flag_name":"rollout","active":true,"strategy":{"percent":30}}`)
+	a.expect(http.StatusNoContent, service, "PATCH", "/featureflag/checkout", `{"flag_name":"rollout","active":false}`)
+	if got := savedPercent(); got != 30 {
+		t.Errorf("percent after omitting the strategy = %v, want 30", got)
+	}
+
+	a.expect(http.StatusNoContent, service, "PATCH", "/featureflag/checkout", `{"flag_name":"rollout","active":true,"strategy":{}}`)
+	if got := savedPercent(); got != 0 {
+		t.Errorf("percent after an empty strategy = %v, want 0", got)
+	}
+}
+
+func TestRouter_RejectsPercentOutOfRange(t *testing.T) {
+	onEveryBackend(t, testRejectsPercentOutOfRange)
+}
+
+func testRejectsPercentOutOfRange(t *testing.T, a api) {
+	for percent, status := range map[string]int{
+		"-1": http.StatusBadRequest, "100.1": http.StatusBadRequest,
+		"0": http.StatusNoContent, "100": http.StatusNoContent,
+	} {
+		a.expect(status, token(serviceToken), "PATCH", "/featureflag/checkout", `{"flag_name":"rollout","active":true,"strategy":{"percent":`+percent+`}}`)
+	}
+}
+
+func TestRouter_EmptyListsAreArrays(t *testing.T) { onEveryBackend(t, testEmptyListsAreArrays) }
+
+func testEmptyListsAreArrays(t *testing.T, a api) {
+	for _, path := range []string{"/featureflag/checkout/all", "/contenthubs"} {
+		if got := strings.TrimSpace(a.expect(http.StatusOK, token(sdkToken), "GET", path, "")); got != "[]" {
+			t.Errorf("GET %s = %q, want []", path, got)
+		}
+	}
+}
+
 func TestRouter_SaveContentReplacesExisting(t *testing.T) {
 	onEveryBackend(t, testSaveContentReplacesExisting)
 }
