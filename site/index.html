@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-projeto="flaguinho">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -8,20 +8,28 @@
       name="description"
       content="Feature flags em Go para deploy com tranquilidade e segurança. SDK com cache local, rollouts graduais e Content Hub."
     />
+    <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,550;0,9..40,650;1,9..40,400&family=JetBrains+Mono:wght@400;500&family=Syne:wght@600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;600;700&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="assets/css/site.css" />
+    <script>
+      try {
+        const tema = localStorage.getItem("ct-tema");
+        if (tema) document.documentElement.dataset.tema = tema;
+      } catch {}
+    </script>
   </head>
   <body>
     <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
     <header class="nav">
       <div class="wrap nav__inner">
         <a class="brand" href="index.html" aria-current="page">
-          <img src="assets/img/logo.svg" alt="flaguinho" width="127" height="28" />
+          <img class="so-claro" src="assets/img/logo.svg" alt="flaguinho" width="127" height="28" />
+          <img class="so-escuro" src="assets/img/logo-dark.svg" alt="flaguinho" width="127" height="28" />
         </a>
         <button class="nav__toggle" type="button" aria-expanded="false">Menu</button>
         <nav aria-label="Principal">
@@ -197,7 +205,7 @@ go ff.Listen(ctx)</pre>
 
     <footer class="footer">
       <div class="wrap footer__inner">
-        <span>flaguinho · open source · MIT</span>
+        <span>flaguinho · open source · MIT · um projeto <a href="https://caramelotech.com.br" target="_blank" rel="noopener">Caramelo Tech</a></span>
         <a href="https://github.com/caramelotech/flaguinho" target="_blank" rel="noopener">github.com/caramelotech/flaguinho</a>
       </div>
     </footer>

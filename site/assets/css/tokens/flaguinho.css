@@ -1,0 +1,21 @@
+:root {
+  --site-peso-codigo: 500;
+  --site-peso-destaque: 600;
+  --site-peso-titulo: 700;
+  --site-entrelinha-titulo: 1.15;
+  --site-entrelinha-subtitulo: 1.3;
+  --site-entrelinha-texto: 1.6;
+  --site-entrelinha-codigo: 1.7;
+
+  --site-aviso: light-dark(var(--ct-tostado), var(--ct-caramelo));
+  --site-codigo-chave: var(--ct-link);
+  --site-codigo-texto: var(--ct-caramelo);
+  --site-codigo-comentario: var(--ct-texto-suave);
+
+  --site-largura: 1120px;
+  --site-largura-leitura: 65ch;
+  --site-altura-topo: 64px;
+  --site-altura-toque: 44px;
+  --site-raio-pilula: 999px;
+  --site-transicao: 0.2s ease;
+}

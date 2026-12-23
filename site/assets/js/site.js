@@ -25,6 +25,30 @@
     });
   }
 
+  const root = document.documentElement;
+  const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
+  const icon = (theme, shape) =>
+    `<svg class="${theme}" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${shape}</svg>`;
+  const themeButton = document.createElement("button");
+  themeButton.type = "button";
+  themeButton.className = "nav__tema";
+  themeButton.title = "Trocar tema";
+  themeButton.setAttribute("aria-label", "Trocar tema");
+  themeButton.innerHTML =
+    icon("so-claro", '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />') +
+    icon(
+      "so-escuro",
+      '<circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />',
+    );
+  themeButton.addEventListener("click", () => {
+    const dark = root.dataset.tema ? root.dataset.tema === "escuro" : systemDark.matches;
+    root.dataset.tema = dark ? "claro" : "escuro";
+    try {
+      localStorage.setItem("ct-tema", root.dataset.tema);
+    } catch {}
+  });
+  document.querySelector(".nav__inner").append(themeButton);
+
   // Em telas estreitas o índice das docs rola na horizontal: mostra a aba atual
   const tab = document.querySelector('.docs-side a[aria-current="page"]');
   if (tab) {

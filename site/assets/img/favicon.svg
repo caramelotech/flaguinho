@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <title>flaguinho</title>
+  <style>
+    path { fill: #0F5C6E; }
+    @media (prefers-color-scheme: dark) { path { fill: #6FC3D4; } }
+  </style>
+  <path fill-rule="evenodd" d="M11 5h10a11 11 0 0 1 0 22H11a11 11 0 0 1 0-22ZM21 9a7 7 0 1 0 0 14a7 7 0 1 0 0-14Z" />
+</svg>
