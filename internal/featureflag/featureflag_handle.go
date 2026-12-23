@@ -79,31 +79,8 @@ func (h *Handler) requireProjectAccess(inner http.HandlerFunc) http.HandlerFunc 
 	}
 }
 
-// requirePasswordChanged bloqueia rotas de feature flag para um usuário que
-// ainda não trocou a senha do primeiro acesso (mesmo critério de
-// requireProjectAccess: contas de serviço, sem usuário humano por trás,
-// ficam de fora dessa checagem).
 func (h *Handler) requirePasswordChanged(inner http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		emailValue, _ := ctxutils.GetValueCtx(r.Context(), ctxutils.EMAIL_KEY).(string)
-		if emailValue == middlewares.ServiceAccountEmail {
-			inner(w, r)
-			return
-		}
-
-		must, err := h.checker.MustChangePassword(r.Context(), emailValue)
-		if err != nil {
-			errorutils.WriteHTTP(w, r, err)
-			return
-		}
-		if must {
-			w.WriteHeader(http.StatusForbidden)
-			w.Write([]byte("password change required"))
-			return
-		}
-
-		inner(w, r)
-	}
+	return middlewares.RequirePasswordChanged(h.checker.MustChangePassword, inner)
 }
 
 func (h *Handler) createOrUpdate(w http.ResponseWriter, r *http.Request) {

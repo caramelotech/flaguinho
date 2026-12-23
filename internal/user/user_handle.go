@@ -48,55 +48,14 @@ func (h *Handler) GetRoutes() map[string]func(w http.ResponseWriter, r *http.Req
 	return h.routes
 }
 
-// requireAdmin exige que o usuário autenticado (já resolvido por
-// RequireLogin, email no contexto) tenha o papel admin.
 func (h *Handler) requireAdmin(inner http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		ctx := r.Context()
-		emailValue, _ := ctxutils.GetValueCtx(ctx, ctxutils.EMAIL_KEY).(string)
-
-		isAdmin, err := h.service.IsAdmin(ctx, emailValue)
-		if err != nil {
-			errorutils.WriteHTTP(w, r, err)
-			return
-		}
-		if !isAdmin {
-			w.WriteHeader(http.StatusForbidden)
-			w.Write([]byte("admin role required"))
-			return
-		}
-
-		inner(w, r)
-	}
+	return middlewares.RequireAdmin(h.service.IsAdmin, inner)
 }
 
-// requirePasswordChanged bloqueia o acesso do usuário autenticado enquanto
-// MustChangePassword estiver true — força a troca de senha do primeiro
-// acesso antes de liberar qualquer outra ação. Nunca envolve GET /me nem
-// PATCH /me/password, senão o usuário ficaria sem como sair desse estado.
+// requirePasswordChanged nunca envolve GET /me nem PATCH /me/password, senão o
+// usuário ficaria sem como sair desse estado.
 func (h *Handler) requirePasswordChanged(inner http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		ctx := r.Context()
-		emailValue, _ := ctxutils.GetValueCtx(ctx, ctxutils.EMAIL_KEY).(string)
-
-		if emailValue == middlewares.ServiceAccountEmail {
-			inner(w, r)
-			return
-		}
-
-		must, err := h.service.MustChangePassword(ctx, emailValue)
-		if err != nil {
-			errorutils.WriteHTTP(w, r, err)
-			return
-		}
-		if must {
-			w.WriteHeader(http.StatusForbidden)
-			w.Write([]byte("password change required"))
-			return
-		}
-
-		inner(w, r)
-	}
+	return middlewares.RequirePasswordChanged(h.service.MustChangePassword, inner)
 }
 
 type ChangePasswordDto struct {

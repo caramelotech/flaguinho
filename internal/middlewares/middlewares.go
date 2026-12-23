@@ -2,6 +2,7 @@ package middlewares
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"expvar"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"github.com/caramelotech/flaguinho/internal/ctxlog"
 	"github.com/caramelotech/flaguinho/internal/ctxutils"
 	"github.com/caramelotech/flaguinho/internal/env"
+	"github.com/caramelotech/flaguinho/internal/errorutils"
 )
 
 const (
@@ -186,6 +188,43 @@ func RequireReaderOrLogin(h http.HandlerFunc) http.HandlerFunc {
 		}
 
 		RequireServiceOrLogin(h).ServeHTTP(w, r)
+	}
+}
+
+type UserCheck func(ctx context.Context, email string) (bool, error)
+
+// RequirePasswordChanged bloqueia quem ainda não trocou a senha do primeiro
+// acesso. Contas de serviço, sem usuário humano por trás, ficam de fora.
+func RequirePasswordChanged(mustChangePassword UserCheck, h http.HandlerFunc) http.HandlerFunc {
+	return forbidUserWhen(mustChangePassword, true, "password change required", h)
+}
+
+// RequireAdmin exige o papel admin de usuários humanos. Contas de serviço
+// ficam de fora.
+func RequireAdmin(isAdmin UserCheck, h http.HandlerFunc) http.HandlerFunc {
+	return forbidUserWhen(isAdmin, false, "admin role required", h)
+}
+
+func forbidUserWhen(check UserCheck, forbidden bool, message string, h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		email, _ := ctxutils.GetValueCtx(r.Context(), ctxutils.EMAIL_KEY).(string)
+		if email == ServiceAccountEmail {
+			h.ServeHTTP(w, r)
+			return
+		}
+
+		result, err := check(r.Context(), email)
+		if err != nil {
+			errorutils.WriteHTTP(w, r, err)
+			return
+		}
+		if result == forbidden {
+			w.WriteHeader(http.StatusForbidden)
+			w.Write([]byte(message))
+			return
+		}
+
+		h.ServeHTTP(w, r)
 	}
 }
 
