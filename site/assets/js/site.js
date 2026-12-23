@@ -12,16 +12,19 @@
   onScroll();
 
   if (toggle && links) {
-    toggle.addEventListener("click", () => {
-      const open = links.classList.toggle("is-open");
+    const setMenu = (open) => {
+      links.classList.toggle("is-open", open);
       toggle.setAttribute("aria-expanded", String(open));
-    });
+    };
 
-    links.querySelectorAll("a").forEach((a) => {
-      a.addEventListener("click", () => {
-        links.classList.remove("is-open");
-        toggle.setAttribute("aria-expanded", "false");
-      });
+    links.id = "menu-principal";
+    toggle.setAttribute("aria-controls", links.id);
+    toggle.addEventListener("click", () => setMenu(!links.classList.contains("is-open")));
+    links.querySelectorAll("a").forEach((a) => a.addEventListener("click", () => setMenu(false)));
+    nav.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || !links.classList.contains("is-open")) return;
+      setMenu(false);
+      toggle.focus();
     });
   }
 
