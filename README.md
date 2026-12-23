@@ -87,8 +87,14 @@ O `docker-compose.yml` já define tudo para desenvolvimento. Para rodar fora del
 
 ## Desenvolvimento
 
-`make help` lista os comandos e `make ci` roda as mesmas validações do CI.
+`make help` lista os comandos.
+
+## Como contribuir
+
+O [guia de contribuição](https://github.com/caramelotech/.github/blob/main/.github/CONTRIBUTING.md) da Caramelo Tech mostra o caminho do fork ao pull request. Antes de abrir o seu, rode `make ci`, que faz as mesmas validações do CI.
 
 ## Licença
 
 [MIT](LICENSE). O gopher do banner é baseado no [Go gopher](https://go.dev/blog/gopher), de Renée French ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
+
+Um projeto [Caramelo Tech](https://caramelotech.com.br).
