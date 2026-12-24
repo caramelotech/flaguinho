@@ -1,0 +1,417 @@
+# RFC 001 — Banco de métricas de leitura de flags
+
+- **Status:** Decidida
+- **Autor:** IsaacDSC
+- **Data:** 2026-12-23
+- **Specs relacionadas:** nenhuma
+
+## 1. Contexto
+
+O SDK avalia a flag em memória (`GetFeatureFlag`). O servidor não vê essas leituras. O `GET /metrics` atual expõe só contadores HTTP via `expvar`.
+
+A proposta é o SDK acumular leituras e enviar lotes ao backend, que grava no banco de métricas:
+
+```json
+{
+  "flagName": "FlagX",
+  "type": "session",
+  "dataset": [{ "sessionId": "...", "eventAt": "...", "value": true }]
+}
+```
+
+Cada item é um evento: horário, flag e resultado booleano. Nesta versão o `sessionId` não é necessário e não entra no registro, no log nem na collection. O formato acima permanece como referência do lote; o campo de sessão fica para um momento seguinte.
+
+A persistência atual do serviço é MongoDB ou arquivo JSON. A infra local sobe MongoDB, a aplicação e o mongo-express. Não há PostgreSQL nem banco de série temporal.
+
+Esta RFC compara três bancos para guardar esses eventos: **QuestDB**, **MongoDB** e **PostgreSQL**. A seção 5 registra a escolha. A seção 6 descreve o como da implementação.
+
+## 2. Objetivo
+
+- Escolher um banco para persistir as métricas de leitura de flag.
+- Guardar o evento com `flagName`, `type`, `eventAt` e `value`. `sessionId` fica fora desta versão.
+- Permitir consulta por intervalo de tempo, flag e resultado (`true` / `false`), em formato de histograma. O histograma conta cada leitura bem-sucedida, como volume de uso.
+- Definir retenção: métrica antiga sai sozinha ou por rotina explícita.
+- Isolar a escrita de métricas da leitura de flags. Falha no banco de métricas não pode impedir a avaliação da flag no SDK.
+- Ligar o armazenamento de métricas por variável de ambiente, independente do `REPOSITORY_TYPE` das flags, para trocar o banco de métricas depois sem mudar o contrato do SDK.
+
+## 3. Não-objetivo
+
+- Trocar o MongoDB (ou o arquivo JSON) como armazenamento das flags, usuários e auditoria.
+- Métricas de Content Hub.
+- Substituir o `GET /metrics` operacional do servidor.
+- Dashboard ou Grafana nesta versão. A consulta sai por endpoint HTTP em formato de histograma.
+- Alta disponibilidade, cluster ou réplica.
+- Guardar `sessionId` nesta versão. O histograma conta volume de leitura, sem identificar a sessão.
+- Implementar QuestDB ou PostgreSQL agora. O contrato de ambiente e de repositório deixa a troca possível.
+
+## 4. Tradeoffs
+
+O dado é append-only, filtrado por tempo e agregado por flag. `sessionId` é coluna de alta cardinalidade, não label de série.
+
+### 4.1 QuestDB
+
+Banco de série temporal, Apache 2.0, um container, SQL e console web.
+
+| | |
+| --- | --- |
+| Encaixe no evento | Tabela com timestamp designado, partição por dia e `TTL`. `flagName` e `type` cabem em `SYMBOL`. `sessionId` fica em `VARCHAR`. |
+| Consulta | SQL com `SAMPLE BY` e `LATEST ON`. Agregar leituras por minuto ou hora é direto. |
+| Retenção | `TTL` na criação da tabela. O banco remove partições vencidas. |
+| Operação | Serviço novo. A equipe passa a operar mais um banco, com backup e versão próprios. |
+| Limite | Edição open source é nó único. Réplica e HA são Enterprise. Serve para métrica; flags, usuários e auditoria continuam no armazenamento atual. |
+| Adoção | Cliente novo no backend (protocolo Postgres na porta 8812, ou Influx line protocol). |
+
+QuestDB é o que menos trabalho exige para ingerir, consultar por tempo e expirar o evento. O custo é um componente a mais na infra.
+
+### 4.2 MongoDB
+
+Já está na stack quando `REPOSITORY_TYPE=mongodb`. O driver e o padrão de repositório já existem.
+
+| | |
+| --- | --- |
+| Encaixe no evento | O lote vira documento com facilidade. Uma collection comum, com índice único da chave do evento, permite o merge idempotente. Time series collection agrupa por tempo e aceita `expireAfterSeconds`, e restringe update e índice único — por isso fica de fora do desenho com merge. |
+| Consulta | Aggregation com `$dateTrunc` resolve o histograma por intervalo. |
+| Retenção | Índice TTL em `eventAt`. A remoção é eventual: o monitor de TTL roda em intervalo, então o documento pode permanecer um pouco além do prazo. |
+| Operação | Nenhum banco novo se as métricas ficarem no mesmo `mongod`. Escrita alta de métrica compete com leitura de flag, usuário e auditoria. Banco separado no mesmo processo reduz o acoplamento de dados e mantém a disputa de CPU, disco e memória. |
+| Limite | Armazenamento orientado a documento. Compressão e varredura de muitos eventos ficam atrás de um banco colunar quando o volume cresce. Índice em `sessionId` cresce com o número de sessões. |
+| Adoção | Menor mudança de infra e de código de persistência. |
+
+MongoDB ganha em simplicidade operacional e em barreira de adoção. Perde quando o volume de leitura de flag passa a pesar no mesmo processo que serve a configuração das flags.
+
+### 4.3 PostgreSQL
+
+Banco relacional, licença PostgreSQL, SQL completo. Não está na infra atual.
+
+| | |
+| --- | --- |
+| Encaixe no evento | Tabela particionada por intervalo de `eventAt`. `sessionId` é coluna comum. Índice BRIN em `eventAt` ajuda varredura temporal se as linhas entram em ordem de tempo. |
+| Consulta | SQL padrão: `WHERE event_at`, `GROUP BY`, `date_trunc`. Qualquer ferramenta SQL lê o dado. |
+| Retenção | Partição vencida é removida com `DROP TABLE` da partição. PostgreSQL não cria nem apaga partição sozinho: precisa de rotina (`pg_partman`, cron ou job da aplicação). |
+| Operação | Serviço novo, conhecido e fácil de hospedar. Vacuum, partição futura e retenção entram na operação. |
+| Limite | PostgreSQL puro guarda linha a linha. Em volume alto de append, disco e índice B-tree em `sessionId` crescem mais que num armazenamento colunar. TimescaleDB resolveria parte disso e fica fora desta comparação. |
+| Adoção | Driver SQL no backend e um container novo. O modelo relacional facilita cruzar métrica com project e flag depois. |
+
+PostgreSQL ganha em consulta, ecossistema e familiaridade. O trabalho extra está em particionar, manter partições e expirar dado antigo.
+
+### 4.4 Comparação direta
+
+| Critério | QuestDB | MongoDB | PostgreSQL |
+| --- | --- | --- | --- |
+| Já existe na infra | Não | Sim | Não |
+| Modelo do evento com `sessionId` | Coluna | Campo do documento | Coluna |
+| Consulta temporal agregada | SQL de série temporal | Aggregation pipeline | SQL |
+| Retenção automática | `TTL` por partição | Índice TTL | Rotina de drop de partição |
+| Isolamento da carga das flags | Processo separado | Mesmo processo, salvo instância nova | Processo separado |
+| Custo de adoção | Banco e cliente novos | Baixo | Banco e cliente novos |
+| Operação no dia a dia | Baixa para métrica | Baixa se o volume for pequeno | Média: partição e vacuum |
+| Teto quando o volume cresce | Alto para este evento | Médio | Médio no PostgreSQL puro |
+| Uso além de métrica | Não | Sim, já é o banco do serviço | Sim |
+
+Leitura prática:
+
+- **QuestDB** se a prioridade for guardar o evento, consultar por tempo e expirar sem rotina própria.
+- **MongoDB** se a prioridade for não subir banco novo e o volume de leitura ainda for pequeno.
+- **PostgreSQL** se a prioridade for SQL conhecido, retenção operada pelo time e possibilidade de cruzar métrica com outros dados relacionais.
+
+## 5. Solução escolhida
+
+- **Decisão:** MongoDB
+- **Data:** 2026-12-23
+- **Quem decidiu:** IsaacDSC
+- **Motivo:** facilidade de adoção. MongoDB já faz parte da ferramenta quando `REPOSITORY_TYPE=mongodb`. Quem sobe o Flaguinho não precisa de um segundo banco só para métricas. Tecnicamente, MongoDB não é a melhor escolha para alta escala de eventos; atende muitos casos de uso com operação simples e menor barreira para quem adota a ferramenta.
+- **Retenção escolhida:** 30 dias, por índice TTL em `eventAt`. Prazo configurável depois; o valor inicial fica fixo na criação do índice.
+- **Volume esperado (leituras/s e sessões distintas/dia):** ainda não medido. A escolha assume volume compatível com o mesmo `mongod` das flags. Se a escrita de métrica degradar a leitura de flag, o próximo passo é banco de métricas separado, atrás da mesma interface.
+
+As métricas ficam numa collection própria, `flag_read_metrics`, no database configurado para métricas. Flags, usuários e auditoria permanecem nas collections atuais.
+
+## 6. Como
+
+### 6.1 Visão
+
+```mermaid
+flowchart LR
+    App[App] -->|GetFeatureFlag| SDK[SDK]
+    SDK -->|lê memória| Cache[(cache de flags)]
+    SDK -->|registra métrica| Mem[(métricas em memória)]
+    Env[FLAGUINHO_METRICS_INTERVAL] --> Task[Task]
+    Mem --> Task
+    Task -->|envia o lote| API[Backend]
+    API -->|merge| DB[(MongoDB flag_read_metrics)]
+    Painel[Painel ou serviço] -->|GET histograma| API
+    API -->|agrega| DB
+```
+
+`GetFeatureFlag` responde da memória. Só a leitura bem-sucedida vira métrica. A Task nasce com a instância do SDK e envia o lote no intervalo da env da aplicação. No encerramento, envia o que restou.
+
+**`eventAt` vem do SDK.** A API confia no horário enviado pelo SDK. O servidor não substitui esse valor por `receivedAt`. O histograma e o TTL usam esse `eventAt`. A aceitação máxima é uma janela de 24 horas em relação ao horário do servidor: fora dela, o evento é rejeitado.
+
+### 6.2 Ambiente
+
+`REPOSITORY_TYPE` escolhe só o banco das flags. Métricas usam chave própria.
+
+```mermaid
+flowchart TD
+    Boot[Boot] --> Store{METRICS_STORE}
+    Store -->|off ou vazio| Off[Erro explícito: metrics_disabled]
+    Store -->|mongodb| Mongo[Grava em flag_read_metrics]
+    Store -->|outro valor| Fatal[Encerra o boot]
+    Mongo --> URI{METRICS_MONGODB_URI}
+    URI -->|preenchida| UseMetrics[Usa a URI de métricas]
+    URI -->|vazia| UseFlags[Reutiliza MONGODB_URI]
+```
+
+No servidor:
+
+| Variável | Padrão | Papel |
+| --- | --- | --- |
+| `METRICS_STORE` | `off` | `off` ou `mongodb`. Valor futuro (`questdb`, `postgres`) entra aqui. |
+| `METRICS_MONGODB_URI` | vazio | Se vazia, usa `MONGODB_URI`. |
+| `METRICS_MONGODB_NAME` | vazio | Se vazia, usa `MONGODB_NAME`. |
+
+Na aplicação que usa o SDK:
+
+| Variável | Padrão | Papel |
+| --- | --- | --- |
+| `FLAGUINHO_METRICS_INTERVAL` | `60s` | Intervalo da Task que envia as métricas em memória para a API. |
+| `FLAGUINHO_METRICS_BUFFER_LIMIT` | `10000` | Máximo de métricas em memória. No limite, a métrica nova é perdida. |
+
+Com `REPOSITORY_TYPE=jsonfile` e sem URI de MongoDB, o serviço não usa métricas. O boot não falha por isso. Métrica não vai para arquivo JSON.
+
+### 6.3 Leitura e Task de envio
+
+```mermaid
+sequenceDiagram
+    participant App
+    participant SDK
+    participant Mem as Memória
+    participant Task
+    participant API as Backend
+
+    App->>SDK: cria a instância
+    SDK->>API: consulta se métricas estão ativas
+    alt metrics_disabled ou consulta sem confirmação
+        API-->>SDK: métricas inativas
+        Note over SDK: não coleta métrica em memória
+    else métricas ativas
+        API-->>SDK: ativas
+        SDK->>Task: inicia a Task
+    end
+
+    App->>SDK: GetFeatureFlag(flag, sessionId)
+    SDK->>SDK: avalia na memória
+    alt métricas inativas, leitura com erro, flag ausente ou default
+        SDK-->>App: valor da flag, sem métrica
+    else leitura bem-sucedida e memória abaixo do limite
+        SDK->>Mem: registra eventId, flagName, type, eventAt, value
+        SDK-->>App: true ou false
+    else leitura bem-sucedida e limite atingido
+        SDK->>SDK: ERROR com o registro perdido e seus valores
+        SDK-->>App: true ou false
+    end
+
+    loop FLAGUINHO_METRICS_INTERVAL
+        Task->>Mem: retira o lote
+        Task->>API: POST /featureflag/{project}/metrics
+        alt 202
+            API-->>Task: aceitos e duplicatas
+        else falha
+            API-->>Task: erro
+            Task->>Mem: devolve o lote ou descarta a métrica que falhou e mantém a nova
+        end
+    end
+
+    App->>SDK: encerra a instância
+    SDK->>Task: flush
+    Task->>Mem: retira o que restou
+    Task->>API: POST /featureflag/{project}/metrics
+```
+
+Na criação da instância, o SDK consulta se as métricas estão ativas. A Task só inicia se estiverem. Com métricas inativas, o SDK não coleta métrica em memória. A aplicação não sobe a Task à parte. O intervalo vem de `FLAGUINHO_METRICS_INTERVAL`. Sem a variável, a Task usa `60s`. O teto da memória vem de `FLAGUINHO_METRICS_BUFFER_LIMIT`. Sem a variável, o teto é `10000`.
+
+O lote segue o formato da seção 1, sem gravar `sessionId` nesta versão, e com `eventId` em cada item. `type` desta versão é `read`.
+
+**O SDK gera `eventAt` na leitura e reenvia o mesmo valor no retry. A API confia nesse horário, dentro da janela de 24 horas.**
+
+No limite, a métrica que não cabe é perdida. O SDK escreve log `ERROR` com `eventId`, `flagName`, `type`, `eventAt` e `value`. `GetFeatureFlag` segue respondendo o valor da flag.
+
+Se o envio falhar e o lote voltar com a memória já ocupada por leituras novas, o SDK descarta a métrica que falhou e mantém a métrica nova. A métrica descartada entra no mesmo log `ERROR`, com seus valores.
+
+### 6.4 Ingestão e merge
+
+Chave do evento: `project + eventId`. O SDK gera o `eventId` UUID na leitura e reenvia o mesmo valor no retry. `eventAt` segue no evento para o histograma, o TTL e a janela de 24 horas. Duas leituras no mesmo milissegundo não se juntam.
+
+```mermaid
+sequenceDiagram
+    participant SDK
+    participant API as Backend
+    participant DB as MongoDB
+
+    SDK->>API: POST lote
+    API->>API: grava evento válido e descarta inválido com WARN
+    API->>API: junta chave repetida no lote
+    API->>DB: upsert só se a chave ainda não existe
+    alt chave nova
+        DB-->>API: inserido
+    else chave já gravada
+        DB-->>API: duplicata, value antigo permanece
+    end
+    API-->>SDK: 202 aceitos e duplicatas
+```
+
+```mermaid
+flowchart TD
+    Ev[Evento recebido] --> Key{Chave já existe?}
+    Key -->|não| Ins[Insere]
+    Key -->|sim, mesmo eventId| Dup[Ignora]
+    Key -->|eventId novo| Ins
+```
+
+Retry, timeout depois da gravação e dois flushes sobrepostos não aumentam o histograma. Leitura nova, com outro `eventId`, conta de novo. O histograma conta cada leitura, não sessão única.
+
+A escrita confia no SDK e evita validação pesada. Evento grotesco é rejeitado: `eventId`, `flagName`, `type` ou `eventAt` vazio, ou `eventAt` fora da janela de 24 horas. O restante do lote segue, e o descarte gera log `WARN`.
+
+Auth da ingestão: `SDK_CLIENT_AT`, `SERVICE_CLIENT_AT` ou login. O `project` vem da URL.
+
+Índices desta versão: consulta por `(project, flag_name)`, TTL em `eventAt` para a retenção de 30 dias, e índice único em `(project, event_id)`.
+
+### 6.5 Histograma
+
+```mermaid
+sequenceDiagram
+    participant Client as Serviço ou login
+    participant API as Backend
+    participant DB as MongoDB
+
+    Client->>API: GET /featureflag/{project}/metrics/{flag}?from&to&step
+    API->>API: confere acesso ao project
+    alt flag apagada
+        API-->>Client: métrica não retornada
+    else flag existe
+        API->>DB: filtra flag e janela, agrupa por passo
+        DB-->>API: true, false e total por bucket
+        API-->>Client: histograma com buckets vazios em zero
+    end
+```
+
+| Parâmetro | Padrão | Limite |
+| --- | --- | --- |
+| `from` / `to` | últimas 24 horas, RFC 3339 | intervalo máximo de 48 horas |
+| `step` | `1h` | `5m` ou `1h` |
+
+Com `5m` e 48 horas, a resposta tem no máximo 576 buckets. A retenção continua em 30 dias; a consulta cobre no máximo 48 horas.
+
+```json
+{
+  "flagName": "FlagX",
+  "project": "checkout",
+  "from": "2026-12-22T00:00:00Z",
+  "to": "2026-12-23T00:00:00Z",
+  "step": "1h",
+  "buckets": [
+    { "at": "2026-12-22T00:00:00Z", "true": 10, "false": 3, "total": 13 }
+  ]
+}
+```
+
+O token do SDK não lê histograma. Flag apagada permanece na collection até o TTL, e o endpoint de leitura não devolve essa métrica.
+
+### 6.6 Falha
+
+```mermaid
+sequenceDiagram
+    participant App
+    participant SDK
+    participant Mem as Memória
+    participant Task
+    participant API as Backend
+    participant DB as MongoDB
+
+    App->>SDK: GetFeatureFlag
+    SDK->>Mem: registra só leitura bem-sucedida, se houver espaço
+    SDK-->>App: resposta da memória
+    Task->>API: POST lote
+    API->>DB: merge
+    DB-->>API: indisponível
+    API-->>Task: 503
+    Task->>Mem: tenta devolver o lote
+    alt memória com espaço
+        Mem-->>Task: lote devolvido
+    else memória ocupada por métrica nova
+        Task->>Task: ERROR descarta a métrica que falhou
+        Note over Mem: a métrica nova permanece
+    end
+    Note over App: a flag já foi respondida
+```
+
+Lote acima do limite de corpo responde `413`. **Aceitamos esse risco nesta versão.** Sem um corte menor no SDK, um lote grande pode receber `413`, voltar para a memória e pressionar o teto do buffer. O SDK e a API registram log de observabilidade deixando claro o `413`, o tamanho do lote e a quantidade de eventos. Se isso acontecer com frequência, é sinal para atuar. A implementação cobre esse caso com testes exaustivos.
+
+Com `METRICS_STORE=off`, a rota de métrica responde erro explícito `metrics_disabled`, não um `404` genérico. O SDK não acumula métrica nesse caso.
+
+Com `METRICS_STORE=mongodb`, `/ready` também faz ping nesse MongoDB. Nesta versão as métricas ficam no mesmo banco das flags. Um banco dedicado só para métricas fica como opção futura para aplicações grandes.
+
+### 6.7 Débitos técnicos desta versão
+
+- O token do SDK segue global. Quem tiver `SDK_CLIENT_AT` consegue gravar métrica em qualquer project. A separação dos tokens por project fica para um segundo momento.
+- No `POST` de ingestão, a configuração correta e os testes garantem que um login não grave métrica em project alheio. A separação por project acompanha o item anterior.
+- A API não limita a taxa de ingestão. O teto atual é 1 MiB por request. O limite de taxa fica para depois, no gateway ou proxy reverso.
+- As métricas ficam no mesmo `mongod` das flags. `/ready` acompanha esse banco: se ele cair, a instância sai de rotação. Banco dedicado só para métricas fica como escolha futura para aplicações grandes.
+
+### 6.8 Depois
+
+QuestDB, PostgreSQL, tela no dashboard e métrica de Content Hub ficam para outra entrega. A troca de banco passa por `METRICS_STORE` e pelo repositório de métricas: merge do lote e leitura do histograma.
+
+## 7. Custo estimado
+
+Conta de planejamento com o registro desta RFC. Não é benchmark de produção. A medição usou o driver MongoDB do projeto e um processo Go `arm64`.
+
+Premissas do registro:
+
+| Campo | Valor usado na conta |
+| --- | --- |
+| `project` | `checkout` |
+| `flagName` | `checkout_v2` |
+| `type` | `session` |
+| `sessionId` | UUID de 36 caracteres |
+| `eventAt` | data com milissegundo |
+| `value` | booleano |
+
+Esta versão não grava `sessionId`. A conta com UUID fica como teto, caso a sessão volte depois. Sem esse campo, o documento fica menor que 168 B.
+
+### 7.1 Memória do SDK
+
+Cada métrica ocupa 80 B de struct. No heap, com a fatia do buffer e as strings, a medição ficou em **128 B por métrica**.
+
+| Métricas em memória | Custo |
+| --- | --- |
+| 1 | 128 B |
+| 1.000 | 125 KiB |
+| 10.000 (`FLAGUINHO_METRICS_BUFFER_LIMIT`) | 1,2 MiB |
+| 100.000 | 12,2 MiB |
+
+O teto de 10.000 segura o SDK perto de 1,2 MiB por processo, mesmo com a API fora do ar. Cada réplica da aplicação paga esse teto por conta própria.
+
+### 7.2 MongoDB
+
+| Parte | Tamanho medido |
+| --- | --- |
+| Documento BSON | 168 B |
+| Chave do índice único medida antes (`project`, `flag_name`, `session_id`, `event_at`) | 125 B |
+
+A chave desta versão é `(project, event_id)`. A medição acima usa a chave anterior e permanece como teto de planejamento.
+| Chave do índice TTL (`event_at`) | 23 B |
+| Soma do documento e das duas chaves | 316 B |
+
+No disco, o WiredTiger soma metadado de índice e pode comprimir. Para planejar capacidade, a conta abaixo usa **400 B por evento**, acima dos 316 B medidos.
+
+Retenção de 30 dias = 2.592.000 segundos.
+
+| Leituras por segundo | Eventos em 30 dias | Documentos (168 B) | Planejamento (400 B) |
+| --- | --- | --- | --- |
+| 1 | 2,6 milhões | 0,4 GB | 1,0 GB |
+| 10 | 25,9 milhões | 4,4 GB | 10,4 GB |
+| 100 | 259 milhões | 43,5 GB | 103,7 GB |
+| 1.000 | 2,59 bilhões | 435 GB | 1,0 TB |
+
+Um flush com o buffer cheio (10.000 eventos) grava cerca de 1,7 MB de documentos, antes dos índices.
+
+Esse volume divide CPU, disco e memória com flags, usuários e auditoria no mesmo `mongod`. O ritmo real ainda não foi medido. Acima de dezenas de GB, ou se a leitura de flag degradar, o caminho previsto na seção 5 é separar o database de métricas.
