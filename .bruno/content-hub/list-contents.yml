@@ -45,6 +45,8 @@ docs: |-
 
   ## Respostas
 
+  Respostas de sucesso usam `Content-Type: application/json`.
+
   | Status | Quando |
   | ------ | ------ |
   | 200 | Lista de conteúdos |
