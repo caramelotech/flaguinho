@@ -98,6 +98,7 @@ func (h ContenthubHandler) getContentHub(w http.ResponseWriter, r *http.Request)
 	}
 
 	payload := FromDomain(content)
+	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(payload); err != nil {
 		errorutils.WriteHTTP(w, r, err)
 		return
@@ -117,6 +118,7 @@ func (h ContenthubHandler) getAllContenthub(w http.ResponseWriter, r *http.Reque
 		result = append(result, entity)
 	}
 
+	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(result); err != nil {
 		errorutils.WriteHTTP(w, r, err)
 		return
@@ -156,6 +158,7 @@ func (h ContenthubHandler) getContentHubBySDK(w http.ResponseWriter, r *http.Req
 	}
 
 	payload := FromDomain(content)
+	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(payload); err != nil {
 		errorutils.WriteHTTP(w, r, err)
 		return

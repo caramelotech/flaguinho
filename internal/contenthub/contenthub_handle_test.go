@@ -1,6 +1,7 @@
 package contenthub
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -33,11 +34,14 @@ func TestContenthubHandler(t *testing.T) {
 		{name: "invalid JSON", method: "PATCH", url: "/contenthub", token: "service", body: "{", want: 400},
 		{name: "key from the path", method: "GET", url: "/contenthub/banner", token: "service", want: 200},
 		{name: "key from the legacy query", method: "GET", url: "/contenthub/x?key=banner", token: "service", want: 200},
+		{name: "list with service token", method: "GET", url: "/contenthubs", token: "service", want: 200},
+		{name: "list with sdk token", method: "GET", url: "/contenthubs", token: "sdk", want: 200},
 		{name: "unknown key", method: "GET", url: "/contenthub/other", token: "service", want: 404},
 		{name: "sdk route without token", method: "GET", url: "/contenthub/sdk/banner", want: 401},
 		{name: "sdk route with token", method: "GET", url: "/contenthub/sdk/banner", token: "sdk", want: 200},
 		{name: "delete by path", method: "DELETE", url: "/contenthub/banner", token: "service", want: 200},
 		{name: "deleted", method: "GET", url: "/contenthub/banner", token: "service", want: 404},
+		{name: "empty list", method: "GET", url: "/contenthubs", token: "sdk", want: 200},
 		{name: "storage failure is not a 404", method: "GET", url: "/contenthub/banner", token: "service", breakFile: true, want: 500},
 	}
 	for _, tt := range tests {
@@ -53,6 +57,16 @@ func TestContenthubHandler(t *testing.T) {
 			mux.ServeHTTP(rec, req)
 			if rec.Code != tt.want {
 				t.Errorf("status = %d, want %d (body %q)", rec.Code, tt.want, rec.Body)
+			}
+			if tt.method == http.MethodGet && tt.want == http.StatusOK {
+				res := rec.Result()
+				defer res.Body.Close()
+				if got := res.Header.Get("Content-Type"); got != "application/json" {
+					t.Errorf("Content-Type = %q, want application/json", got)
+				}
+				if !json.Valid(rec.Body.Bytes()) {
+					t.Errorf("invalid JSON response: %q", rec.Body.String())
+				}
 			}
 		})
 	}
