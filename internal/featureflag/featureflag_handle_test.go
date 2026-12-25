@@ -208,3 +208,31 @@ func TestListProjects_FiltersToAccessibleProjects(t *testing.T) {
 		}
 	})
 }
+
+// TestGetFeatureFlagBySDK_ReturnsBool is a regression test: the SDK route must
+// answer a JSON boolean (`{"status": true}`), not a JSON string
+// (`{"status": "true"}`), so callers can unmarshal directly into a bool.
+func TestGetFeatureFlagBySDK_ReturnsBool(t *testing.T) {
+	env.Override(env.Environment{SecretKey: "test-secret", SDKClientAT: "sdk-token"})
+
+	control := gomock.NewController(t)
+	repo := NewMockFeatureFlagRepository(control)
+	repo.EXPECT().GetFF(gomock.Any(), "checkout", "test-flag").
+		Return(Entity{FlagName: "test-flag", Active: true}, nil)
+
+	service := NewFeatureflagService(repo, noopAuditor{})
+	mux := newTestMux(t, service, fakeChecker{})
+
+	req := httptest.NewRequest(http.MethodGet, "/featureflag/checkout/sdk/test-flag", nil)
+	req.Header.Set("Authorization", "sdk-token")
+	rec := httptest.NewRecorder()
+
+	mux.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d, body=%s", rec.Code, http.StatusOK, rec.Body.String())
+	}
+	if got := rec.Body.String(); got != `{"status": true}` {
+		t.Errorf("body = %s, want %s", got, `{"status": true}`)
+	}
+}
