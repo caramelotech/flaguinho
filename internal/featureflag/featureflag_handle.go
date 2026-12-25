@@ -193,7 +193,7 @@ func (h *Handler) getFeatureFlagBySDK(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.WriteHeader(http.StatusOK)
-	w.Write([]byte(fmt.Sprintf(`{"status": "%t"}`, statusFF)))
+	w.Write([]byte(fmt.Sprintf(`{"status": %t}`, statusFF)))
 }
 
 // filterAccessibleProjects reduz projects à sublista que emailValue pode
