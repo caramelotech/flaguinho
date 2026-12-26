@@ -141,7 +141,7 @@ flowchart LR
     API -->|agrega| DB
 ```
 
-`GetFeatureFlag` responde da memória. Só a leitura bem-sucedida vira métrica. A Task começa em `Listen`, depois de `WithToken`, e, no intervalo da env da aplicação, envia o buffer em lotes de até 2.000 eventos, cada um abaixo de 1 MiB. No encerramento, envia o que restou, no mesmo corte.
+`GetFeatureFlag` responde da memória. Só a leitura bem-sucedida vira métrica. A Task começa em `Listen`, depois de `WithToken`, e, no intervalo da env da aplicação, envia o buffer em lotes de até 2.000 eventos, cada um abaixo de 1 MiB. No encerramento, a aplicação chama `Close(ctx)`, que envia o que restou, no mesmo corte. Sem `Close`, o buffer ainda não enviado se perde.
 
 **`eventAt` vem do SDK.** A API confia no horário enviado pelo SDK. O servidor não substitui esse valor por `receivedAt`. O histograma e o TTL usam esse `eventAt`. A aceitação máxima é uma janela de 24 horas em relação ao horário do servidor: fora dela, o evento é rejeitado.
 
@@ -241,12 +241,16 @@ sequenceDiagram
         end
     end
 
-    App->>SDK: encerra a instância
-    SDK->>Task: flush
+    App->>SDK: Close(ctx)
+    SDK->>Task: para a Task
     Task->>Mem: retira o que restou
-    Task->>API: POST em lotes de até 2000 eventos, JSON abaixo de 1 MiB
-    alt houve perda
-        Task->>Task: ERROR agregado com quantidade e até 5 amostras
+    Task->>API: POST com o contexto de Close, lotes de até 2000 eventos
+    alt envio termina dentro do prazo
+        API-->>Task: 202
+        SDK-->>App: Close retorna
+    else ctx expira antes do envio
+        Task->>Task: ERROR agregado das métricas sem envio
+        SDK-->>App: erro de prazo
     end
 ```
 
@@ -254,7 +258,17 @@ No início de `Listen`, depois de `WithToken`, o SDK consulta se as métricas es
 
 Essa rota aceita `SDK_CLIENT_AT`, `SERVICE_CLIENT_AT` ou login. Com métricas ativas, responde `200` e `{ "enabled": true }`. Com `METRICS_STORE=off` ou vazio, responde `404` com o erro explícito `metrics_disabled`. A rota é registrada de forma mais específica que `GET /featureflag/{project}/{key}`, para `metrics` não ser tratado como nome de flag. O token do SDK continua sem acesso ao histograma `GET /featureflag/{project}/metrics/{flag}`. A consulta repete em falha de rede, 408, 429 e 5xx, no mesmo critério de `poll.Retry`. Só `metrics_disabled` explícito desliga a coleta. 401 e 403 encerram a coleta daquela execução e geram log. Consulta sem confirmação não vale como métrica inativa. Leituras feitas antes da confirmação não entram no buffer. Depois da confirmação, as leituras seguintes passam a ser coletadas. A aplicação não sobe a Task à parte. O intervalo vem de `FLAGUINHO_METRICS_INTERVAL`. Sem a variável, a Task usa `60s`. O teto da memória vem de `FLAGUINHO_METRICS_BUFFER_LIMIT`. Sem a variável, o teto é `10000`.
 
-A cada intervalo, e também no flush do encerramento, a Task esvazia o buffer em vários POSTs. Cada POST leva no máximo 2.000 eventos, e o JSON fica abaixo de 1 MiB. Se 2.000 eventos ainda passarem de 1 MiB, o SDK reduz o lote até o JSON caber. O teto de 10.000 continua valendo para a memória. O corte vale só para o tamanho de cada envio.
+A cada intervalo, e também em `Close(ctx)`, a Task esvazia o buffer em vários POSTs. Cada POST leva no máximo 2.000 eventos, e o JSON fica abaixo de 1 MiB. Se 2.000 eventos ainda passarem de 1 MiB, o SDK reduz o lote até o JSON caber. O teto de 10.000 continua valendo para a memória. O corte vale só para o tamanho de cada envio.
+
+`Close(ctx)` para a Task, retira o buffer e faz o POST com o contexto de `Close`, independente do contexto de `Listen`. Cancelar o contexto de `Listen` não envia o buffer: o POST seria cancelado junto, e `Listen` costuma rodar numa goroutine. `Close` espera o envio terminar ou o prazo de `ctx` acabar. Se `ctx` expirar antes do envio, `Close` devolve erro e registra o log agregado das métricas que ficaram sem envio. A aplicação que não chamar `Close` perde o buffer ainda não enviado. O exemplo chama `Close` com prazo no desligamento:
+
+```go
+ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+defer cancel()
+if err := flags.Close(ctx); err != nil {
+    log.Printf("métricas sem envio no encerramento: %v", err)
+}
+```
 
 O lote segue o contrato da seção 6.4. Um POST pode misturar flags. `sessionId` não entra no item. `type` desta versão é `read`.
 
@@ -266,7 +280,7 @@ O lote volta para a memória só em falha temporária: erro de rede, 408, 429 ou
 
 Resposta permanente não devolve o lote. Com `metrics_disabled` no POST, inclusive depois que a instância já estava coletando, o SDK para a coleta, esvazia o buffer e registra um log. Leituras seguintes não entram na memória. Com 401 ou 403, o SDK para a coleta daquela execução, esvazia o buffer e registra um log. Outra resposta permanente descarta o lote recusado e não o reenvia. A Task segue com o que restou. As métricas esvaziadas entram no contador de perdas e no `ERROR` agregado.
 
-A cada intervalo, e também no encerramento, a Task escreve no máximo um log `ERROR` se houve perda desde o envio anterior. O log traz a quantidade perdida e até 5 registros de amostra.
+A cada intervalo, e também em `Close`, a Task escreve no máximo um log `ERROR` se houve perda desde o envio anterior. O log traz a quantidade perdida e até 5 registros de amostra.
 
 ### 6.4 Ingestão e merge
 
