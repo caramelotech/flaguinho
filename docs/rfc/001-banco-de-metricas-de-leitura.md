@@ -141,7 +141,7 @@ flowchart LR
     API -->|agrega| DB
 ```
 
-`GetFeatureFlag` responde da memória. Só a leitura bem-sucedida vira métrica. A Task nasce com a instância do SDK e, no intervalo da env da aplicação, envia o buffer em lotes de até 2.000 eventos, cada um abaixo de 1 MiB. No encerramento, envia o que restou, no mesmo corte.
+`GetFeatureFlag` responde da memória. Só a leitura bem-sucedida vira métrica. A Task começa em `Listen`, depois de `WithToken`, e, no intervalo da env da aplicação, envia o buffer em lotes de até 2.000 eventos, cada um abaixo de 1 MiB. No encerramento, envia o que restou, no mesmo corte.
 
 **`eventAt` vem do SDK.** A API confia no horário enviado pelo SDK. O servidor não substitui esse valor por `receivedAt`. O histograma e o TTL usam esse `eventAt`. A aceitação máxima é uma janela de 24 horas em relação ao horário do servidor: fora dela, o evento é rejeitado.
 
@@ -187,19 +187,27 @@ sequenceDiagram
     participant Task
     participant API as Backend
 
-    App->>SDK: cria a instância
-    SDK->>API: consulta se métricas estão ativas
-    alt metrics_disabled ou consulta sem confirmação
-        API-->>SDK: métricas inativas
-        Note over SDK: não coleta métrica em memória
-    else métricas ativas
-        API-->>SDK: ativas
-        SDK->>Task: inicia a Task
+    App->>SDK: cria a instância e chama WithToken
+    App->>SDK: Listen
+    loop até confirmação, metrics_disabled, 401 ou 403
+        SDK->>API: consulta se métricas estão ativas
+        alt falha temporária
+            API-->>SDK: rede, 408, 429 ou 5xx
+        else metrics_disabled
+            API-->>SDK: metrics_disabled
+            Note over SDK: não coleta métrica em memória
+        else 401 ou 403
+            API-->>SDK: não autorizado
+            Note over SDK: não coleta e registra log
+        else métricas ativas
+            API-->>SDK: ativas
+            SDK->>Task: inicia a Task
+        end
     end
 
     App->>SDK: GetFeatureFlag(flag, sessionId)
     SDK->>SDK: avalia na memória
-    alt métricas inativas, leitura com erro, flag ausente ou default
+    alt métricas inativas, ainda sem confirmação, leitura com erro, flag ausente ou default
         SDK-->>App: valor da flag, sem métrica
     else leitura bem-sucedida e memória abaixo do limite
         SDK->>Mem: registra eventId, flagName, type, eventAt, value
@@ -232,7 +240,7 @@ sequenceDiagram
     Task->>API: POST em lotes de até 2000 eventos, JSON abaixo de 1 MiB
 ```
 
-Na criação da instância, o SDK consulta se as métricas estão ativas. A Task só inicia se estiverem. Com métricas inativas, o SDK não coleta métrica em memória. A aplicação não sobe a Task à parte. O intervalo vem de `FLAGUINHO_METRICS_INTERVAL`. Sem a variável, a Task usa `60s`. O teto da memória vem de `FLAGUINHO_METRICS_BUFFER_LIMIT`. Sem a variável, o teto é `10000`.
+No início de `Listen`, depois de `WithToken`, o SDK consulta se as métricas estão ativas. A Task só inicia se estiverem. A consulta repete em falha de rede, 408, 429 e 5xx, no mesmo critério de `poll.Retry`. Só `metrics_disabled` explícito desliga a coleta. 401 e 403 encerram a coleta daquela execução e geram log. Consulta sem confirmação não vale como métrica inativa. Leituras feitas antes da confirmação não entram no buffer. Depois da confirmação, as leituras seguintes passam a ser coletadas. A aplicação não sobe a Task à parte. O intervalo vem de `FLAGUINHO_METRICS_INTERVAL`. Sem a variável, a Task usa `60s`. O teto da memória vem de `FLAGUINHO_METRICS_BUFFER_LIMIT`. Sem a variável, o teto é `10000`.
 
 A cada intervalo, e também no flush do encerramento, a Task esvazia o buffer em vários POSTs. Cada POST leva no máximo 2.000 eventos, e o JSON fica abaixo de 1 MiB. Se 2.000 eventos ainda passarem de 1 MiB, o SDK reduz o lote até o JSON caber. O teto de 10.000 continua valendo para a memória. O corte vale só para o tamanho de cada envio.
 
