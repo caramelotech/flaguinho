@@ -135,13 +135,13 @@ flowchart LR
     SDK -->|registra métrica| Mem[(métricas em memória)]
     Env[FLAGUINHO_METRICS_INTERVAL] --> Task[Task]
     Mem --> Task
-    Task -->|envia o lote| API[Backend]
+    Task -->|envia lotes de até 2000 eventos| API[Backend]
     API -->|merge| DB[(MongoDB flag_read_metrics)]
     Painel[Painel ou serviço] -->|GET histograma| API
     API -->|agrega| DB
 ```
 
-`GetFeatureFlag` responde da memória. Só a leitura bem-sucedida vira métrica. A Task nasce com a instância do SDK e envia o lote no intervalo da env da aplicação. No encerramento, envia o que restou.
+`GetFeatureFlag` responde da memória. Só a leitura bem-sucedida vira métrica. A Task nasce com a instância do SDK e, no intervalo da env da aplicação, envia o buffer em lotes de até 2.000 eventos, cada um abaixo de 1 MiB. No encerramento, envia o que restou, no mesmo corte.
 
 **`eventAt` vem do SDK.** A API confia no horário enviado pelo SDK. O servidor não substitui esse valor por `receivedAt`. O histograma e o TTL usam esse `eventAt`. A aceitação máxima é uma janela de 24 horas em relação ao horário do servidor: fora dela, o evento é rejeitado.
 
@@ -210,23 +210,31 @@ sequenceDiagram
     end
 
     loop FLAGUINHO_METRICS_INTERVAL
-        Task->>Mem: retira o lote
-        Task->>API: POST /featureflag/{project}/metrics
-        alt 202
-            API-->>Task: aceitos e duplicatas
-        else falha
-            API-->>Task: erro
-            Task->>Mem: devolve o lote ou descarta a métrica que falhou e mantém a nova
+        loop enquanto houver métrica no buffer
+            Task->>Mem: retira até 2000 eventos, JSON abaixo de 1 MiB
+            Task->>API: POST /featureflag/{project}/metrics
+            alt 202
+                API-->>Task: aceitos e duplicatas
+            else 413
+                API-->>Task: lote grande demais
+                Task->>Task: ERROR com quantidade, tamanho e amostras
+                Note over Mem: o lote 413 não volta
+            else falha
+                API-->>Task: erro
+                Task->>Mem: devolve o lote ou descarta a métrica que falhou e mantém a nova
+            end
         end
     end
 
     App->>SDK: encerra a instância
     SDK->>Task: flush
     Task->>Mem: retira o que restou
-    Task->>API: POST /featureflag/{project}/metrics
+    Task->>API: POST em lotes de até 2000 eventos, JSON abaixo de 1 MiB
 ```
 
 Na criação da instância, o SDK consulta se as métricas estão ativas. A Task só inicia se estiverem. Com métricas inativas, o SDK não coleta métrica em memória. A aplicação não sobe a Task à parte. O intervalo vem de `FLAGUINHO_METRICS_INTERVAL`. Sem a variável, a Task usa `60s`. O teto da memória vem de `FLAGUINHO_METRICS_BUFFER_LIMIT`. Sem a variável, o teto é `10000`.
+
+A cada intervalo, e também no flush do encerramento, a Task esvazia o buffer em vários POSTs. Cada POST leva no máximo 2.000 eventos, e o JSON fica abaixo de 1 MiB. Se 2.000 eventos ainda passarem de 1 MiB, o SDK reduz o lote até o JSON caber. O teto de 10.000 continua valendo para a memória. O corte vale só para o tamanho de cada envio.
 
 O lote segue o formato da seção 1, sem gravar `sessionId` nesta versão, e com `eventId` em cada item. `type` desta versão é `read`.
 
@@ -329,7 +337,7 @@ sequenceDiagram
     App->>SDK: GetFeatureFlag
     SDK->>Mem: registra só leitura bem-sucedida, se houver espaço
     SDK-->>App: resposta da memória
-    Task->>API: POST lote
+    Task->>API: POST lote de até 2000 eventos
     API->>DB: merge
     DB-->>API: indisponível
     API-->>Task: 503
@@ -343,7 +351,22 @@ sequenceDiagram
     Note over App: a flag já foi respondida
 ```
 
-Lote acima do limite de corpo responde `413`. **Aceitamos esse risco nesta versão.** Sem um corte menor no SDK, um lote grande pode receber `413`, voltar para a memória e pressionar o teto do buffer. O SDK e a API registram log de observabilidade deixando claro o `413`, o tamanho do lote e a quantidade de eventos. Se isso acontecer com frequência, é sinal para atuar. A implementação cobre esse caso com testes exaustivos.
+```mermaid
+sequenceDiagram
+    participant Task
+    participant Mem as Memória
+    participant API as Backend
+
+    Task->>Mem: retira até 2000 eventos, JSON abaixo de 1 MiB
+    Task->>API: POST lote
+    API-->>Task: 413
+    Task->>Task: ERROR com quantidade descartada, tamanho do lote e amostras
+    Note over Mem: o lote 413 não volta
+    Task->>Mem: retira o próximo lote
+    Task->>API: POST lote menor
+```
+
+Lote acima do limite de corpo responde `413`. O SDK corta cada POST em até 2.000 eventos e abaixo de 1 MiB, então o `413` deixa de ser o caminho normal de um buffer cheio. Se mesmo assim um lote receber `413`, ele não volta para a memória. O SDK escreve log `ERROR` com a quantidade descartada, o tamanho do lote e alguns registros de amostra, e segue enviando o que restou em lotes menores. A API também registra o `413`, o tamanho do lote e a quantidade de eventos. A implementação cobre o buffer cheio, o corte em vários POSTs e o `413` sem reenvio do mesmo lote.
 
 Com `METRICS_STORE=off`, a rota de métrica responde erro explícito `metrics_disabled`, não um `404` genérico. O SDK não acumula métrica nesse caso.
 
@@ -412,6 +435,6 @@ Retenção de 30 dias = 2.592.000 segundos.
 | 100 | 259 milhões | 43,5 GB | 103,7 GB |
 | 1.000 | 2,59 bilhões | 435 GB | 1,0 TB |
 
-Um flush com o buffer cheio (10.000 eventos) grava cerca de 1,7 MB de documentos, antes dos índices.
+Um flush com o buffer cheio (10.000 eventos) grava cerca de 1,7 MB de documentos, antes dos índices. O SDK envia esse buffer em POSTs de até 2.000 eventos, cada JSON abaixo de 1 MiB.
 
 Esse volume divide CPU, disco e memória com flags, usuários e auditoria no mesmo `mongod`. O ritmo real ainda não foi medido. Acima de dezenas de GB, ou se a leitura de flag degradar, o caminho previsto na seção 5 é separar o database de métricas.
