@@ -122,7 +122,7 @@ Leitura prática:
 - **Retenção escolhida:** 30 dias, por índice TTL em `eventAt`. Prazo configurável depois; o valor inicial fica fixo na criação do índice.
 - **Volume esperado (leituras/s e sessões distintas/dia):** ainda não medido. A escolha assume volume compatível com o mesmo `mongod` das flags. Se a escrita de métrica degradar a leitura de flag, o próximo passo é banco de métricas separado, atrás da mesma interface.
 
-As métricas ficam numa collection própria, `flag_read_metrics`, no database configurado para métricas. Flags, usuários e auditoria permanecem nas collections atuais.
+As métricas ficam numa collection própria, `flag_read_metrics`, no mesmo MongoDB das flags, pela `MONGODB_URI` que já existe. Flags, usuários e auditoria permanecem nas collections atuais.
 
 ## 6. Como
 
@@ -153,11 +153,8 @@ flowchart LR
 flowchart TD
     Boot[Boot] --> Store{METRICS_STORE}
     Store -->|off ou vazio| Off[Erro explícito: metrics_disabled]
-    Store -->|mongodb| Mongo[Grava em flag_read_metrics]
+    Store -->|mongodb| Mongo[Grava em flag_read_metrics com MONGODB_URI]
     Store -->|outro valor| Fatal[Encerra o boot]
-    Mongo --> URI{METRICS_MONGODB_URI}
-    URI -->|preenchida| UseMetrics[Usa a URI de métricas]
-    URI -->|vazia| UseFlags[Reutiliza MONGODB_URI]
 ```
 
 No servidor:
@@ -165,8 +162,7 @@ No servidor:
 | Variável | Padrão | Papel |
 | --- | --- | --- |
 | `METRICS_STORE` | `off` | `off` ou `mongodb`. Valor futuro (`questdb`, `postgres`) entra aqui. |
-| `METRICS_MONGODB_URI` | vazio | Se vazia, usa `MONGODB_URI`. |
-| `METRICS_MONGODB_NAME` | vazio | Se vazia, usa `MONGODB_NAME`. |
+| `METRICS_MONGODB_NAME` | vazio | Se vazia, usa `MONGODB_NAME`. A conexão usa a `MONGODB_URI` já existente. |
 
 Na aplicação que usa o SDK:
 
@@ -378,14 +374,14 @@ Lote acima do limite de corpo responde `413`. O SDK corta cada POST em até 2.00
 
 Com `METRICS_STORE=off`, a rota de métrica responde erro explícito `metrics_disabled`, não um `404` genérico. O SDK não acumula métrica nesse caso.
 
-Com `METRICS_STORE=mongodb`, `/ready` também faz ping nesse MongoDB. Nesta versão as métricas ficam no mesmo banco das flags. Um banco dedicado só para métricas fica como opção futura para aplicações grandes.
+Com `METRICS_STORE=mongodb`, as métricas usam a `MONGODB_URI` já existente. `/ready` faz ping nesse MongoDB. Se o MongoDB não responder, `/ready` devolve 503 e a instância sai de rotação. Nesta versão flags e métricas compartilham o mesmo MongoDB. Um MongoDB separado só para métricas fica como opção futura.
 
 ### 6.7 Débitos técnicos desta versão
 
 - O token do SDK segue global. Quem tiver `SDK_CLIENT_AT` consegue gravar métrica em qualquer project. A separação dos tokens por project fica para um segundo momento.
 - No `POST` de ingestão, a configuração correta e os testes garantem que um login não grave métrica em project alheio. A separação por project acompanha o item anterior.
 - A API não limita a taxa de ingestão. O teto atual é 1 MiB por request. O limite de taxa fica para depois, no gateway ou proxy reverso.
-- As métricas ficam no mesmo `mongod` das flags. `/ready` acompanha esse banco: se ele cair, a instância sai de rotação. Banco dedicado só para métricas fica como escolha futura para aplicações grandes.
+- As métricas ficam no mesmo `mongod` das flags e usam a `MONGODB_URI` já existente. `/ready` faz ping nesse MongoDB. Se ele cair, `/ready` devolve 503 e a instância sai de rotação. MongoDB dedicado só para métricas fica como escolha futura para aplicações grandes.
 
 ### 6.8 Depois
 
