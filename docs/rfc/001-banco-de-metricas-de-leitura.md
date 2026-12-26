@@ -19,7 +19,7 @@ A proposta é o SDK acumular leituras e enviar lotes ao backend, que grava no ba
 }
 ```
 
-Cada item é um evento: horário, flag e resultado booleano. Nesta versão o `sessionId` não é necessário e não entra no registro, no log nem na collection. O formato acima permanece como referência do lote; o campo de sessão fica para um momento seguinte.
+Cada item é um evento: horário, flag e resultado booleano. Nesta versão o `sessionId` não é necessário e não entra no registro, no log nem na collection. O JSON acima, com `flagName` no topo e `type: session`, é o formato de partida. O contrato desta versão está na seção 6.4. O campo de sessão fica para um momento seguinte.
 
 A persistência atual do serviço é MongoDB ou arquivo JSON. A infra local sobe MongoDB, a aplicação e o mongo-express. Não há PostgreSQL nem banco de série temporal.
 
@@ -248,7 +248,7 @@ Essa rota aceita `SDK_CLIENT_AT`, `SERVICE_CLIENT_AT` ou login. Com métricas at
 
 A cada intervalo, e também no flush do encerramento, a Task esvazia o buffer em vários POSTs. Cada POST leva no máximo 2.000 eventos, e o JSON fica abaixo de 1 MiB. Se 2.000 eventos ainda passarem de 1 MiB, o SDK reduz o lote até o JSON caber. O teto de 10.000 continua valendo para a memória. O corte vale só para o tamanho de cada envio.
 
-O lote segue o formato da seção 1, sem gravar `sessionId` nesta versão, e com `eventId` em cada item. `type` desta versão é `read`.
+O lote segue o contrato da seção 6.4. Um POST pode misturar flags. `sessionId` não entra no item. `type` desta versão é `read`.
 
 **O SDK gera `eventAt` na leitura e reenvia o mesmo valor no retry. A API confia nesse horário, dentro da janela de 24 horas.**
 
@@ -261,6 +261,22 @@ A cada intervalo, e também no encerramento, a Task escreve no máximo um log `E
 ### 6.4 Ingestão e merge
 
 Chave do evento: `project + eventId`. O SDK gera o `eventId` UUID na leitura e reenvia o mesmo valor no retry. `eventAt` segue no evento para o histograma, o TTL e a janela de 24 horas. Duas leituras no mesmo milissegundo não se juntam.
+
+O POST leva este JSON. `eventId` e `flagName` ficam em cada item, e um mesmo lote pode misturar flags. A API grava cada item com o `flagName` do próprio evento. `sessionId` não entra no item, no log nem na collection.
+
+```json
+{
+  "events": [
+    {
+      "eventId": "550e8400-e29b-41d4-a716-446655440000",
+      "flagName": "checkout_v2",
+      "type": "read",
+      "eventAt": "2026-12-22T00:00:00.000Z",
+      "value": true
+    }
+  ]
+}
+```
 
 ```mermaid
 sequenceDiagram
@@ -407,12 +423,11 @@ Premissas do registro:
 | --- | --- |
 | `project` | `checkout` |
 | `flagName` | `checkout_v2` |
-| `type` | `session` |
-| `sessionId` | UUID de 36 caracteres |
+| `type` | `read` |
 | `eventAt` | data com milissegundo |
 | `value` | booleano |
 
-Esta versão não grava `sessionId`. A conta com UUID fica como teto, caso a sessão volte depois. Sem esse campo, o documento fica menor que 168 B.
+Esta versão não grava `sessionId`. A medição de 168 B inclui um UUID de sessão e `type: session`, e permanece como teto. Sem esse campo, e com `type: read`, o documento fica menor que 168 B.
 
 ### 7.1 Memória do SDK
 
