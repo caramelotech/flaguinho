@@ -186,7 +186,7 @@ sequenceDiagram
     App->>SDK: cria a instância e chama WithToken
     App->>SDK: Listen
     loop até confirmação, metrics_disabled, 401 ou 403
-        SDK->>API: consulta se métricas estão ativas
+        SDK->>API: GET /featureflag/{project}/metrics/status
         alt falha temporária
             API-->>SDK: rede, 408, 429 ou 5xx
         else metrics_disabled
@@ -242,7 +242,9 @@ sequenceDiagram
     end
 ```
 
-No início de `Listen`, depois de `WithToken`, o SDK consulta se as métricas estão ativas. A Task só inicia se estiverem. A consulta repete em falha de rede, 408, 429 e 5xx, no mesmo critério de `poll.Retry`. Só `metrics_disabled` explícito desliga a coleta. 401 e 403 encerram a coleta daquela execução e geram log. Consulta sem confirmação não vale como métrica inativa. Leituras feitas antes da confirmação não entram no buffer. Depois da confirmação, as leituras seguintes passam a ser coletadas. A aplicação não sobe a Task à parte. O intervalo vem de `FLAGUINHO_METRICS_INTERVAL`. Sem a variável, a Task usa `60s`. O teto da memória vem de `FLAGUINHO_METRICS_BUFFER_LIMIT`. Sem a variável, o teto é `10000`.
+No início de `Listen`, depois de `WithToken`, o SDK consulta se as métricas estão ativas em `GET /featureflag/{project}/metrics/status`. A Task só inicia se estiverem.
+
+Essa rota aceita `SDK_CLIENT_AT`, `SERVICE_CLIENT_AT` ou login. Com métricas ativas, responde `200` e `{ "enabled": true }`. Com `METRICS_STORE=off` ou vazio, responde `404` com o erro explícito `metrics_disabled`. A rota é registrada de forma mais específica que `GET /featureflag/{project}/{key}`, para `metrics` não ser tratado como nome de flag. O token do SDK continua sem acesso ao histograma `GET /featureflag/{project}/metrics/{flag}`. A consulta repete em falha de rede, 408, 429 e 5xx, no mesmo critério de `poll.Retry`. Só `metrics_disabled` explícito desliga a coleta. 401 e 403 encerram a coleta daquela execução e geram log. Consulta sem confirmação não vale como métrica inativa. Leituras feitas antes da confirmação não entram no buffer. Depois da confirmação, as leituras seguintes passam a ser coletadas. A aplicação não sobe a Task à parte. O intervalo vem de `FLAGUINHO_METRICS_INTERVAL`. Sem a variável, a Task usa `60s`. O teto da memória vem de `FLAGUINHO_METRICS_BUFFER_LIMIT`. Sem a variável, o teto é `10000`.
 
 A cada intervalo, e também no flush do encerramento, a Task esvazia o buffer em vários POSTs. Cada POST leva no máximo 2.000 eventos, e o JSON fica abaixo de 1 MiB. Se 2.000 eventos ainda passarem de 1 MiB, o SDK reduz o lote até o JSON caber. O teto de 10.000 continua valendo para a memória. O corte vale só para o tamanho de cada envio.
 
@@ -333,7 +335,7 @@ Com `5m` e 48 horas, a resposta tem no máximo 576 buckets. A retenção continu
 }
 ```
 
-O token do SDK não lê histograma. Flag apagada permanece na collection até o TTL, e o endpoint de leitura não devolve essa métrica.
+O token do SDK não lê histograma. A consulta de ativação usa `GET /featureflag/{project}/metrics/status`. Flag apagada permanece na collection até o TTL, e o endpoint de leitura não devolve essa métrica.
 
 ### 6.6 Falha
 
@@ -380,7 +382,7 @@ sequenceDiagram
 
 Lote acima do limite de corpo responde `413`. O SDK corta cada POST em até 2.000 eventos e abaixo de 1 MiB, então o `413` deixa de ser o caminho normal de um buffer cheio. Se mesmo assim um lote receber `413`, ele não volta para a memória. O descarte entra no contador de perdas, e a Task registra no `ERROR` agregado do intervalo a quantidade, o tamanho do lote e as amostras. O SDK segue enviando o que restou em lotes menores. A API também registra o `413`, o tamanho do lote e a quantidade de eventos. A implementação cobre o buffer cheio, o corte em vários POSTs e o `413` sem reenvio do mesmo lote.
 
-Com `METRICS_STORE=off`, a rota de métrica responde erro explícito `metrics_disabled`, não um `404` genérico. O SDK não acumula métrica nesse caso.
+Com `METRICS_STORE=off`, `GET /featureflag/{project}/metrics/status` e `POST /featureflag/{project}/metrics` respondem `404` com o erro explícito `metrics_disabled`. O SDK não acumula métrica nesse caso.
 
 Com `METRICS_STORE=mongodb`, as métricas usam a `MONGODB_URI` já existente. `/ready` faz ping nesse MongoDB. Se o MongoDB não responder, `/ready` devolve 503 e a instância sai de rotação. Nesta versão flags e métricas compartilham o mesmo MongoDB. Um MongoDB separado só para métricas fica como opção futura.
 
