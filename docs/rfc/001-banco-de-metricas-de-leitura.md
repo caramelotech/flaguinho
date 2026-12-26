@@ -284,7 +284,7 @@ A escrita confia no SDK e evita validação pesada. Evento grotesco é rejeitado
 
 Auth da ingestão: `SDK_CLIENT_AT`, `SERVICE_CLIENT_AT` ou login. O `project` vem da URL.
 
-Índices desta versão: consulta por `(project, flag_name)`, TTL em `eventAt` para a retenção de 30 dias, e índice único em `(project, event_id)`.
+Índices desta versão: consulta por `(project, flag_name, event_at)`, TTL em `eventAt` para a retenção de 30 dias, e índice único em `(project, event_id)`.
 
 ### 6.5 Histograma
 
@@ -299,7 +299,7 @@ sequenceDiagram
     alt flag apagada
         API-->>Client: métrica não retornada
     else flag existe
-        API->>DB: filtra flag e janela, agrupa por passo
+        API->>DB: filtra pelo índice project, flag_name, event_at e agrupa por passo
         DB-->>API: true, false e total por bucket
         API-->>Client: histograma com buckets vazios em zero
     end
@@ -310,7 +310,7 @@ sequenceDiagram
 | `from` / `to` | últimas 24 horas, RFC 3339 | intervalo máximo de 48 horas |
 | `step` | `1h` | `5m` ou `1h` |
 
-Com `5m` e 48 horas, a resposta tem no máximo 576 buckets. A retenção continua em 30 dias; a consulta cobre no máximo 48 horas.
+Com `5m` e 48 horas, a resposta tem no máximo 576 buckets. A retenção continua em 30 dias; a consulta cobre no máximo 48 horas. A leitura do histograma usa o índice `(project, flag_name, event_at)` para filtrar a janela antes de agrupar.
 
 ```json
 {
