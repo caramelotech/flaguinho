@@ -152,9 +152,13 @@ flowchart LR
 ```mermaid
 flowchart TD
     Boot[Boot] --> Store{METRICS_STORE}
-    Store -->|off ou vazio| Off[Erro explícito: metrics_disabled]
-    Store -->|mongodb| Mongo[Grava em flag_read_metrics com MONGODB_URI]
-    Store -->|outro valor| Fatal[Encerra o boot]
+    Store -->|off ou vazio| Off[Métricas desligadas, boot segue]
+    Store -->|outro valor| FatalStore[Encerra o boot]
+    Store -->|mongodb| URI{MONGODB_URI preenchida?}
+    URI -->|não| FatalURI[Encerra o boot e diz que falta MONGODB_URI]
+    URI -->|sim| Name{nome efetivo preenchido?}
+    Name -->|não| FatalName[Encerra o boot e diz que falta o nome]
+    Name -->|sim| Mongo[Grava em flag_read_metrics]
 ```
 
 No servidor:
@@ -163,6 +167,8 @@ No servidor:
 | --- | --- | --- |
 | `METRICS_STORE` | `off` | `off` ou `mongodb`. Valor futuro (`questdb`, `postgres`) entra aqui. |
 | `METRICS_MONGODB_NAME` | vazio | Se vazia, usa `MONGODB_NAME`. A conexão usa a `MONGODB_URI` já existente. |
+| `MONGODB_URI` | vazio | Com `METRICS_STORE=mongodb`, precisa estar preenchida. |
+| `MONGODB_NAME` | vazio | Nome de fallback quando `METRICS_MONGODB_NAME` está vazia. |
 
 Na aplicação que usa o SDK:
 
@@ -171,7 +177,11 @@ Na aplicação que usa o SDK:
 | `FLAGUINHO_METRICS_INTERVAL` | `60s` | Intervalo da Task que envia as métricas em memória para a API. |
 | `FLAGUINHO_METRICS_BUFFER_LIMIT` | `10000` | Máximo de métricas em memória. No limite, a métrica nova é perdida. |
 
-Com `REPOSITORY_TYPE=jsonfile` e sem URI de MongoDB, o serviço não usa métricas. O boot não falha por isso. Métrica não vai para arquivo JSON.
+`METRICS_STORE=off` ou vazio desliga as métricas, o boot segue, e as rotas respondem `metrics_disabled`.
+
+Com `METRICS_STORE=mongodb`, a URI efetiva é `MONGODB_URI`. O nome efetivo é `METRICS_MONGODB_NAME` ou, se vazio, `MONGODB_NAME`. Se a URI efetiva ou o nome efetivo estiver vazio, o boot encerra com mensagem dizendo qual valor faltou. `mongodb.Connect` com URI vazia falha porque o scheme precisa ser `mongodb` ou `mongodb+srv`.
+
+Com `REPOSITORY_TYPE=jsonfile`, as métricas só sobem se a URI e o nome efetivos estiverem preenchidos. Sem isso, `METRICS_STORE=mongodb` falha o boot. Métrica não vai para arquivo JSON.
 
 ### 6.3 Leitura e Task de envio
 
