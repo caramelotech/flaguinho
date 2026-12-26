@@ -214,7 +214,7 @@ sequenceDiagram
     end
 
     loop FLAGUINHO_METRICS_INTERVAL
-        loop enquanto houver métrica no buffer
+        loop enquanto houver métrica no buffer e a coleta seguir ativa
             Task->>Mem: retira até 2000 eventos, JSON abaixo de 1 MiB
             Task->>API: POST /featureflag/{project}/metrics
             alt 202
@@ -223,9 +223,17 @@ sequenceDiagram
                 API-->>Task: lote grande demais
                 Task->>Task: conta o lote descartado
                 Note over Mem: o lote 413 não volta
-            else falha
-                API-->>Task: erro
+            else falha temporária
+                API-->>Task: rede, 408, 429 ou 5xx
                 Task->>Mem: devolve o lote ou conta a métrica que falhou e mantém a nova
+            else metrics_disabled
+                API-->>Task: metrics_disabled
+                Task->>Mem: esvazia o buffer
+                Note over SDK: para a coleta e registra log
+            else 401 ou 403
+                API-->>Task: não autorizado
+                Task->>Mem: esvazia o buffer
+                Note over SDK: para a coleta e registra log
             end
         end
         alt houve perda desde o envio anterior
@@ -254,7 +262,9 @@ O lote segue o contrato da seção 6.4. Um POST pode misturar flags. `sessionId`
 
 No limite, a métrica que não cabe é perdida. `GetFeatureFlag` não escreve log e segue respondendo o valor da flag. O SDK só incrementa o contador de perdas e guarda até 5 registros de amostra, com `eventId`, `flagName`, `type`, `eventAt` e `value`.
 
-Se o envio falhar e o lote voltar com a memória já ocupada por leituras novas, o SDK descarta a métrica que falhou e mantém a métrica nova. Esse descarte entra no mesmo contador e nas mesmas amostras. O lote que recebe `413` também entra nesse contador.
+O lote volta para a memória só em falha temporária: erro de rede, 408, 429 ou 5xx, no mesmo critério de `mayRecoverByWaiting` em `sdk/internal/poll`. Se esse lote voltar com a memória já ocupada por leituras novas, o SDK descarta a métrica que falhou e mantém a métrica nova. Esse descarte entra no mesmo contador e nas mesmas amostras. O lote que recebe `413` também entra nesse contador.
+
+Resposta permanente não devolve o lote. Com `metrics_disabled` no POST, inclusive depois que a instância já estava coletando, o SDK para a coleta, esvazia o buffer e registra um log. Leituras seguintes não entram na memória. Com 401 ou 403, o SDK para a coleta daquela execução, esvazia o buffer e registra um log. Outra resposta permanente descarta o lote recusado e não o reenvia. A Task segue com o que restou. As métricas esvaziadas entram no contador de perdas e no `ERROR` agregado.
 
 A cada intervalo, e também no encerramento, a Task escreve no máximo um log `ERROR` se houve perda desde o envio anterior. O log traz a quantidade perdida e até 5 registros de amostra.
 
@@ -371,7 +381,7 @@ sequenceDiagram
     API->>DB: merge
     DB-->>API: indisponível
     API-->>Task: 503
-    Task->>Mem: tenta devolver o lote
+    Task->>Mem: devolve o lote, falha temporária
     alt memória com espaço
         Mem-->>Task: lote devolvido
     else memória ocupada por métrica nova
@@ -396,9 +406,25 @@ sequenceDiagram
     Task->>API: POST lote menor
 ```
 
+```mermaid
+sequenceDiagram
+    participant SDK
+    participant Mem as Memória
+    participant Task
+    participant API as Backend
+
+    Task->>API: POST lote
+    API-->>Task: metrics_disabled
+    Task->>Mem: esvazia o buffer
+    Note over SDK: para a coleta, leituras novas não entram
+    SDK->>SDK: registra log
+```
+
 Lote acima do limite de corpo responde `413`. O SDK corta cada POST em até 2.000 eventos e abaixo de 1 MiB, então o `413` deixa de ser o caminho normal de um buffer cheio. Se mesmo assim um lote receber `413`, ele não volta para a memória. O descarte entra no contador de perdas, e a Task registra no `ERROR` agregado do intervalo a quantidade, o tamanho do lote e as amostras. O SDK segue enviando o que restou em lotes menores. A API também registra o `413`, o tamanho do lote e a quantidade de eventos. A implementação cobre o buffer cheio, o corte em vários POSTs e o `413` sem reenvio do mesmo lote.
 
-Com `METRICS_STORE=off`, `GET /featureflag/{project}/metrics/status` e `POST /featureflag/{project}/metrics` respondem `404` com o erro explícito `metrics_disabled`. O SDK não acumula métrica nesse caso.
+Só falha temporária devolve o lote: rede, 408, 429 e 5xx. `metrics_disabled`, 401, 403 e 413 não voltam para a memória. Outra resposta permanente também descarta o lote recusado, sem reenvio.
+
+Com `METRICS_STORE=off`, `GET /featureflag/{project}/metrics/status` e `POST /featureflag/{project}/metrics` respondem `404` com o erro explícito `metrics_disabled`. O SDK não acumula métrica nesse caso. Se o POST receber `metrics_disabled` depois que a instância já estava coletando, o SDK para a coleta, esvazia o buffer e registra um log. 401 e 403 param a coleta daquela execução, esvaziam o buffer e registram log. A implementação cobre o reenvio só de falha temporária, o `metrics_disabled` com a coleta já em andamento e o 401 ou 403 sem devolver o lote.
 
 Com `METRICS_STORE=mongodb`, as métricas usam a `MONGODB_URI` já existente. `/ready` faz ping nesse MongoDB. Se o MongoDB não responder, `/ready` devolve 503 e a instância sai de rotação. Nesta versão flags e métricas compartilham o mesmo MongoDB. Um MongoDB separado só para métricas fica como opção futura.
 
