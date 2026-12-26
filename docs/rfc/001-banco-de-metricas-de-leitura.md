@@ -209,7 +209,7 @@ sequenceDiagram
         SDK->>Mem: registra eventId, flagName, type, eventAt, value
         SDK-->>App: true ou false
     else leitura bem-sucedida e limite atingido
-        SDK->>SDK: ERROR com o registro perdido e seus valores
+        SDK->>SDK: conta a perda, sem log
         SDK-->>App: true ou false
     end
 
@@ -221,12 +221,15 @@ sequenceDiagram
                 API-->>Task: aceitos e duplicatas
             else 413
                 API-->>Task: lote grande demais
-                Task->>Task: ERROR com quantidade, tamanho e amostras
+                Task->>Task: conta o lote descartado
                 Note over Mem: o lote 413 não volta
             else falha
                 API-->>Task: erro
-                Task->>Mem: devolve o lote ou descarta a métrica que falhou e mantém a nova
+                Task->>Mem: devolve o lote ou conta a métrica que falhou e mantém a nova
             end
+        end
+        alt houve perda desde o envio anterior
+            Task->>Task: ERROR agregado com quantidade e até 5 amostras
         end
     end
 
@@ -234,6 +237,9 @@ sequenceDiagram
     SDK->>Task: flush
     Task->>Mem: retira o que restou
     Task->>API: POST em lotes de até 2000 eventos, JSON abaixo de 1 MiB
+    alt houve perda
+        Task->>Task: ERROR agregado com quantidade e até 5 amostras
+    end
 ```
 
 No início de `Listen`, depois de `WithToken`, o SDK consulta se as métricas estão ativas. A Task só inicia se estiverem. A consulta repete em falha de rede, 408, 429 e 5xx, no mesmo critério de `poll.Retry`. Só `metrics_disabled` explícito desliga a coleta. 401 e 403 encerram a coleta daquela execução e geram log. Consulta sem confirmação não vale como métrica inativa. Leituras feitas antes da confirmação não entram no buffer. Depois da confirmação, as leituras seguintes passam a ser coletadas. A aplicação não sobe a Task à parte. O intervalo vem de `FLAGUINHO_METRICS_INTERVAL`. Sem a variável, a Task usa `60s`. O teto da memória vem de `FLAGUINHO_METRICS_BUFFER_LIMIT`. Sem a variável, o teto é `10000`.
@@ -244,9 +250,11 @@ O lote segue o formato da seção 1, sem gravar `sessionId` nesta versão, e com
 
 **O SDK gera `eventAt` na leitura e reenvia o mesmo valor no retry. A API confia nesse horário, dentro da janela de 24 horas.**
 
-No limite, a métrica que não cabe é perdida. O SDK escreve log `ERROR` com `eventId`, `flagName`, `type`, `eventAt` e `value`. `GetFeatureFlag` segue respondendo o valor da flag.
+No limite, a métrica que não cabe é perdida. `GetFeatureFlag` não escreve log e segue respondendo o valor da flag. O SDK só incrementa o contador de perdas e guarda até 5 registros de amostra, com `eventId`, `flagName`, `type`, `eventAt` e `value`.
 
-Se o envio falhar e o lote voltar com a memória já ocupada por leituras novas, o SDK descarta a métrica que falhou e mantém a métrica nova. A métrica descartada entra no mesmo log `ERROR`, com seus valores.
+Se o envio falhar e o lote voltar com a memória já ocupada por leituras novas, o SDK descarta a métrica que falhou e mantém a métrica nova. Esse descarte entra no mesmo contador e nas mesmas amostras. O lote que recebe `413` também entra nesse contador.
+
+A cada intervalo, e também no encerramento, a Task escreve no máximo um log `ERROR` se houve perda desde o envio anterior. O log traz a quantidade perdida e até 5 registros de amostra.
 
 ### 6.4 Ingestão e merge
 
@@ -349,7 +357,7 @@ sequenceDiagram
     alt memória com espaço
         Mem-->>Task: lote devolvido
     else memória ocupada por métrica nova
-        Task->>Task: ERROR descarta a métrica que falhou
+        Task->>Task: conta a métrica descartada
         Note over Mem: a métrica nova permanece
     end
     Note over App: a flag já foi respondida
@@ -364,13 +372,13 @@ sequenceDiagram
     Task->>Mem: retira até 2000 eventos, JSON abaixo de 1 MiB
     Task->>API: POST lote
     API-->>Task: 413
-    Task->>Task: ERROR com quantidade descartada, tamanho do lote e amostras
+    Task->>Task: conta o lote descartado
     Note over Mem: o lote 413 não volta
     Task->>Mem: retira o próximo lote
     Task->>API: POST lote menor
 ```
 
-Lote acima do limite de corpo responde `413`. O SDK corta cada POST em até 2.000 eventos e abaixo de 1 MiB, então o `413` deixa de ser o caminho normal de um buffer cheio. Se mesmo assim um lote receber `413`, ele não volta para a memória. O SDK escreve log `ERROR` com a quantidade descartada, o tamanho do lote e alguns registros de amostra, e segue enviando o que restou em lotes menores. A API também registra o `413`, o tamanho do lote e a quantidade de eventos. A implementação cobre o buffer cheio, o corte em vários POSTs e o `413` sem reenvio do mesmo lote.
+Lote acima do limite de corpo responde `413`. O SDK corta cada POST em até 2.000 eventos e abaixo de 1 MiB, então o `413` deixa de ser o caminho normal de um buffer cheio. Se mesmo assim um lote receber `413`, ele não volta para a memória. O descarte entra no contador de perdas, e a Task registra no `ERROR` agregado do intervalo a quantidade, o tamanho do lote e as amostras. O SDK segue enviando o que restou em lotes menores. A API também registra o `413`, o tamanho do lote e a quantidade de eventos. A implementação cobre o buffer cheio, o corte em vários POSTs e o `413` sem reenvio do mesmo lote.
 
 Com `METRICS_STORE=off`, a rota de métrica responde erro explícito `metrics_disabled`, não um `404` genérico. O SDK não acumula métrica nesse caso.
 
