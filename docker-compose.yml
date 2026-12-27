@@ -42,6 +42,7 @@ services:
       - MONGODB_URI=mongodb://admin:password@mongodb:27017/featureflag?authSource=admin
       - MONGODB_NAME=featureflag
       - REPOSITORY_TYPE=mongodb
+      - METRICS_STORE=mongodb
       - MONGODB_IDX_TIMEOUT=2s
       - SECRET_KEY=secret
       - SERVICE_CLIENT_AT=service

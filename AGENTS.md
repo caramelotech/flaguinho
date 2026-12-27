@@ -32,6 +32,7 @@ MongoDB tests run only when `MONGODB_TEST_URI` is set (CI sets it); with `make i
 
 - **Required env vars** (validated by `cleanenv` in `internal/env/env.go`, `env-required`): `SECRET_KEY`, `SERVICE_CLIENT_AT`, `SDK_CLIENT_AT`. The server `log.Fatal`s at startup if any is missing.
 - **`REPOSITORY_TYPE`** selects the persistence backend: `jsonfile` (default in code) writes to `data/*.json` under the CWD (git-ignored; files left in the CWD by older versions are moved there at startup); `mongodb` (used by docker-compose) requires `MONGODB_URI` and `MONGODB_NAME`. Any other value stops the startup.
+- **`METRICS_STORE`** enables flag-read metrics independently of `REPOSITORY_TYPE`: `off` (default) or empty disables them; `mongodb` stores events in collection `flag_read_metrics` on `MONGODB_URI`, using `METRICS_MONGODB_NAME` or `MONGODB_NAME`. Missing URI or database name, or any other `METRICS_STORE` value, stops the startup. With metrics on, `/ready` also pings that MongoDB and returns 503 if it does not respond, including when flags use jsonfile.
 - **Auth is per route.** `internal/app.NewRouter` applies only `middlewares.Logger` and a body-size limit to everything. Each handler protects its own routes in its route table, so a new route is public until you wrap it.
 
 ## Architecture

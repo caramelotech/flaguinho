@@ -12,6 +12,7 @@ import (
 
 	"github.com/caramelotech/flaguinho/internal/app"
 	"github.com/caramelotech/flaguinho/internal/env"
+	"github.com/caramelotech/flaguinho/internal/flagmetrics"
 	"github.com/caramelotech/flaguinho/internal/mongodb"
 	"go.mongodb.org/mongo-driver/mongo"
 )
@@ -20,7 +21,11 @@ const shutdownTimeout = 10 * time.Second
 
 func main() {
 	env.Init()
-	if err := run(env.Get()); err != nil {
+	environment := env.Get()
+	if _, _, _, err := environment.MetricsMongo(); err != nil {
+		log.Fatal(err)
+	}
+	if err := run(environment); err != nil {
 		log.Fatal(err)
 	}
 }
@@ -29,7 +34,7 @@ func run(environment *env.Environment) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	repositories, closeRepositories, err := openRepositories(ctx, environment)
+	repositories, _, closeRepositories, err := openRepositories(ctx, environment)
 	if err != nil {
 		return err
 	}
@@ -50,19 +55,64 @@ func run(environment *env.Environment) error {
 	})
 }
 
-func openRepositories(ctx context.Context, environment *env.Environment) (app.RepositoryContainer, func(), error) {
-	if environment.RepositoryType == env.RepositoryJSONFile {
-		if err := env.PrepareDataFiles(env.FilesPaths); err != nil {
-			return app.RepositoryContainer{}, nil, fmt.Errorf("prepare data files: %w", err)
-		}
-		return app.NewRepositoryContainer(), func() {}, nil
+func openRepositories(ctx context.Context, environment *env.Environment) (app.RepositoryContainer, flagmetrics.Store, func(), error) {
+	metricsURI, metricsName, metricsEnabled, err := environment.MetricsMongo()
+	if err != nil {
+		return app.RepositoryContainer{}, nil, nil, err
 	}
 
-	client, err := mongodb.Connect(ctx, environment.MongoDBURI)
-	if err != nil {
-		return app.RepositoryContainer{}, nil, err
+	var (
+		repositories app.RepositoryContainer
+		client       *mongo.Client
+		closeFn      = func() {}
+	)
+
+	if environment.RepositoryType == env.RepositoryJSONFile {
+		if err := env.PrepareDataFiles(env.FilesPaths); err != nil {
+			return app.RepositoryContainer{}, nil, nil, fmt.Errorf("prepare data files: %w", err)
+		}
+		repositories = app.NewRepositoryContainer()
+	} else {
+		client, err = mongodb.Connect(ctx, environment.MongoDBURI)
+		if err != nil {
+			return app.RepositoryContainer{}, nil, nil, err
+		}
+		repositories = app.NewRepositoryContainerMongodb(client, environment.MongoDBName)
+		closeFn = func() { disconnectMongo(client) }
 	}
-	return app.NewRepositoryContainerMongodb(client, environment.MongoDBName), func() { disconnectMongo(client) }, nil
+
+	if !metricsEnabled {
+		return repositories, nil, closeFn, nil
+	}
+
+	if client == nil {
+		client, err = mongodb.Connect(ctx, metricsURI)
+		if err != nil {
+			return app.RepositoryContainer{}, nil, nil, err
+		}
+		closeFn = func() { disconnectMongo(client) }
+	}
+
+	store, err := flagmetrics.NewMongoDBStore(client.Database(metricsName))
+	if err != nil {
+		closeFn()
+		return app.RepositoryContainer{}, nil, nil, err
+	}
+
+	repositories.MetricsStore = store
+	repositories.Ready = readyWithMetrics(repositories.Ready, store)
+	return repositories, store, closeFn, nil
+}
+
+func readyWithMetrics(flagsReady func(context.Context) error, store flagmetrics.Store) func(context.Context) error {
+	return func(ctx context.Context) error {
+		if flagsReady != nil {
+			if err := flagsReady(ctx); err != nil {
+				return err
+			}
+		}
+		return store.Ready(ctx)
+	}
 }
 
 func disconnectMongo(client *mongo.Client) {
