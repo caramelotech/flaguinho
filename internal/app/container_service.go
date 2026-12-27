@@ -4,6 +4,7 @@ import (
 	"github.com/caramelotech/flaguinho/internal/audit"
 	"github.com/caramelotech/flaguinho/internal/contenthub"
 	"github.com/caramelotech/flaguinho/internal/featureflag"
+	"github.com/caramelotech/flaguinho/internal/flagmetrics"
 	"github.com/caramelotech/flaguinho/internal/user"
 )
 
@@ -16,6 +17,7 @@ type ServiceContainer struct {
 	FeatureFlagService *featureflag.Service
 	ContentHubService  *contenthub.Service
 	UserService        *user.Service
+	MetricsStore       flagmetrics.Store
 }
 
 func NewServiceContainer(repositories RepositoryContainer) ServiceContainer {
@@ -26,5 +28,6 @@ func NewServiceContainer(repositories RepositoryContainer) ServiceContainer {
 		FeatureFlagService: featureflag.NewFeatureflagService(repositories.FeatureFlagRepository, featureFlagAuditor),
 		ContentHubService:  contenthub.NewContentHubService(repositories.ContentHubRepository, contentHubAuditor),
 		UserService:        user.NewUserService(repositories.UserRepository),
+		MetricsStore:       repositories.MetricsStore,
 	}
 }
