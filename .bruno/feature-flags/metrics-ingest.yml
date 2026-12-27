@@ -1,0 +1,92 @@
+info:
+  name: Metrics Ingest
+  type: http
+  seq: 10
+  tags:
+    - write
+
+http:
+  method: POST
+  url: "{{baseUrl}}/featureflag/{{project}}/metrics"
+  body:
+    type: json
+    data: |-
+      {
+        "events": [
+          {
+            "eventId": "550e8400-e29b-41d4-a716-446655440000",
+            "flagName": "{{flagName}}",
+            "type": "read",
+            "eventAt": "2026-12-22T00:00:00.000Z",
+            "value": true
+          }
+        ]
+      }
+  auth:
+    type: apikey
+    key: Authorization
+    value: "{{sdkToken}}"
+    placement: header
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "202"
+  scripts:
+    - type: tests
+      code: |-
+        test("accepts the metrics batch", () => {
+          expect(res.status).to.equal(202);
+        });
+
+settings:
+  encodeUrl: true
+
+docs: |-
+  # Metrics Ingest
+
+  Grava um lote de leituras de flag. O merge é por `project` + `eventId`: reenviar o mesmo evento não altera o valor gravado.
+
+  ## Autenticação
+
+  Token de SDK. Também aceita o token de serviço ou o cookie `ff_session`; nesse caso, `member` precisa ter acesso ao project e a senha inicial já trocada.
+
+  ## Parâmetros de caminho
+
+  | Nome | Tipo | Obrigatório | Regras |
+  | ---- | ---- | ----------- | ------ |
+  | `project` | string | sim | `^[a-z0-9][a-z0-9-]{0,63}$`, senão 400 |
+
+  ## Corpo
+
+  | Campo | Tipo | Obrigatório | Regras |
+  | ----- | ---- | ----------- | ------ |
+  | `events` | array | sim | Pode misturar flags |
+  | `events[].eventId` | string | sim | Vazio descarta o evento |
+  | `events[].flagName` | string | sim | Vazio descarta o evento |
+  | `events[].type` | string | sim | Precisa ser `read`; outro valor descarta o evento |
+  | `events[].eventAt` | string | sim | RFC 3339, dentro de 24 horas do horário do servidor |
+  | `events[].value` | boolean | não | Ausente vale `false` |
+
+  `sessionId` no JSON é ignorado e não é gravado. Evento grotesco sai do lote com log `WARN`; o restante grava. Chave repetida no mesmo lote: a primeira ocorrência válida grava.
+
+  ## Regras de negócio
+
+  Sucesso, inclusive com duplicata ou evento descartado: `202` e corpo vazio. Corpo acima de 1 MiB: `413`.
+
+  ## Respostas
+
+  | Status | Quando |
+  | ------ | ------ |
+  | 202 | Lote aceito, sem corpo |
+  | 400 | JSON inválido ou `project` inválido |
+  | 401 | Sem token nem sessão válida |
+  | 403 | Na sessão: sem acesso ao project ou troca de senha pendente |
+  | 404 | Métricas desligadas: corpo `metrics_disabled` |
+  | 413 | Corpo acima de 1 MiB |
+  | 503 | Falha ao gravar: corpo `metrics store unavailable` |
+
+  ## Efeitos colaterais
+
+  Grava os eventos válidos ainda não vistos. Não altera flags.
