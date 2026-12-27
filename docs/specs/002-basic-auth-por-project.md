@@ -11,6 +11,11 @@
 > - `PATCH /featureflag/{project}` exige token de serviço ou login (spec 003).
 > - **O que ainda falta:** o `SDK_CLIENT_AT` é global e lê todos os projects.
 >
+> **Atualização (2026-12-27):** as três questões em aberto da seção 10 foram respondidas.
+> - Vale unificar também as rotas administrativas (`SERVICE_CLIENT_AT`) para um segredo por project. Esta spec continua sem mudar essa auth; a unificação fica para uma spec futura.
+> - Rotação de segredo sem downtime ainda não entra. Continua não-objetivo; se virar dor operacional, precisa de spec própria.
+> - `GET /featureflag/{project}/sdk/{key}` permanece, com a mesma auth por project das rotas de leitura do SDK. O SDK Go não chama essa rota; quem precisar consumir consegue.
+>
 > **A decidir:** segredos em `AUTHS` exigem redeploy para criar ou trocar uma credencial, o que não combina com um backoffice. A alternativa é guardar chaves por project no banco, com hash. A comparação `username == project` e o uso de tempo constante continuam úteis nos dois casos.
 
 ## 1. Contexto e Problema
@@ -35,15 +40,15 @@ O pedido é reaproveitar o modelo de auth já existente (`pkg/middlewares`, `int
 **Objetivos**
 - Introduzir `AUTHS map[string]string` em `internal/env/env.go`, carregado via env, associando `project → secret`.
 - Adicionar um novo middleware de Basic Auth que valida a dupla `(project, secret)` contra `AUTHS`, usando o `project` da própria URL (`r.PathValue("project")`) como fonte da verdade — igual ao padrão já estabelecido na spec 001 (o corpo/credencial nunca sobrepõe o path).
-- Aplicar esse middleware nas rotas de **leitura por SDK**: `GET /featureflag/{project}/all` (bootstrap/polling real do SDK) e `GET /featureflag/{project}/sdk/{key}`.
+- Aplicar esse middleware nas rotas de **leitura por SDK**: `GET /featureflag/{project}/all` (bootstrap/polling real do SDK) e `GET /featureflag/{project}/sdk/{key}`. A rota `/sdk/{key}` permanece: o SDK Go não a chama, e quem precisar ler uma flag por HTTP consegue.
 - Atualizar `sdk/featureflag/sdk.go` para enviar `Authorization: Basic base64(project:secret)` nas chamadas HTTP, já que hoje ele não envia autenticação nenhuma.
 - Resolver a lacuna identificada na spec 001: impedir que um segredo de um project leia dados de outro project.
 
 **Não-objetivos**
-- Trocar a auth das rotas administrativas (`PATCH /featureflag/{project}`, `DELETE .../{key}`, `GET .../{key}` direto) — essas continuam com o token global `SERVICE_CLIENT_AT` via `Authorization` + `CheckPermission(..., USERNAME_SERVICE)`. Ver seção 4 para o porquê.
+- Trocar a auth das rotas administrativas (`PATCH /featureflag/{project}`, `DELETE .../{key}`, `GET .../{key}` direto) — nesta entrega elas continuam com o token global `SERVICE_CLIENT_AT`. Unificar essas rotas para um segredo por project vale, e fica para uma spec futura. Ver seção 4 e a seção 10.
 - Corrigir o gap pré-existente de `PATCH /featureflag/{project}` estar sem middleware (mencionado no Contexto por ser adjacente, mas tratado em spec/PR separado).
 - Aplicar o mesmo padrão ao Content Hub (CP) — hoje nem sequer tem a dimensão `project` (ver não-objetivos da spec 001).
-- Rotação automática de segredos, múltiplos segredos por project (rotação sem downtime) ou expiração — segredo é estático, igual ao modelo atual de `SERVICE_CLIENT_AT`/`SDK_CLIENT_AT`.
+- Rotação automática de segredos, múltiplos segredos por project (rotação sem downtime) ou expiração — segredo é estático, igual ao modelo atual de `SERVICE_CLIENT_AT`/`SDK_CLIENT_AT`. Ainda não há spec de rotação.
 - CRUD de credenciais via API/admin UI — `AUTHS` é só env, igual ao restante da config (`internal/env/env.go`).
 
 ## 3. Solução Proposta
@@ -61,7 +66,7 @@ Um novo middleware, `middlewares.AuthorizationByProject`, substitui `Authorizati
 3. Rejeita com `401` se `!ok`, se `username != project` (a credencial tem que ser *para aquele* project, não apenas uma credencial válida qualquer) ou se `subtle.ConstantTimeCompare([]byte(secret), []byte(AUTHS[project])) != 1`.
 4. Em caso de sucesso, segue para o handler (sem necessidade de `CheckPermission` adicional — a validação já é por project, não por papel genérico).
 
-As rotas administrativas (`SERVICE_CLIENT_AT`) **não mudam** — continuam usando `Authorization`/`CheckPermission` exatamente como hoje.
+As rotas administrativas (`SERVICE_CLIENT_AT`) **não mudam nesta spec**. Unificar essas rotas para um segredo por project fica para uma spec futura.
 
 ### Diagrama de arquitetura
 
@@ -162,7 +167,8 @@ func AuthorizationByProject(h http.HandlerFunc) http.HandlerFunc {
 fmt.Sprintf("GET %s/all", featureFlagPrefix):       middlewares.AuthorizationByProject(handler.getAll),
 fmt.Sprintf("GET %s/sdk/{key}", featureFlagPrefix): middlewares.AuthorizationByProject(handler.getFeatureFlagBySDK),
 ```
-- `PATCH`, `DELETE {key}`, `GET {key}` **não mudam** (continuam com `SERVICE_CLIENT_AT` via `Authorization`/`CheckPermission`).
+- `PATCH`, `DELETE {key}`, `GET {key}` **não mudam nesta spec** (continuam com `SERVICE_CLIENT_AT`).
+- `GET .../sdk/{key}` permanece na tabela de rotas, com `AuthorizationByProject`.
 
 ### 6.4 SDK — `sdk/featureflag/sdk.go`
 - `NewFeatureFlagSDK(hostFF, project string)` passa a exigir também o `secret`: `NewFeatureFlagSDK(hostFF, project, secret string)`.
@@ -178,7 +184,7 @@ fmt.Sprintf("GET %s/sdk/{key}", featureFlagPrefix): middlewares.AuthorizationByP
 ## 7. Impactos
 
 - **Compatibilidade / breaking changes:** assinatura de `NewFeatureFlagSDK` muda (novo parâmetro `secret`); rotas `GET .../all` e `GET .../sdk/{key}` passam a exigir Basic Auth onde antes (no caso de `/all`) não exigiam nada. Servidor e SDK devem subir juntos.
-- **Segurança e autenticação:** fecha a lacuna citada na spec 001 (token↔project). Reduz superfície: hoje `/all` é público; após a mudança, exige segredo do project correto. `SERVICE_CLIENT_AT` continua como super-usuário para as rotas administrativas (não reduzido nem ampliado por esta spec).
+- **Segurança e autenticação:** fecha a lacuna citada na spec 001 (token↔project). Reduz superfície: hoje `/all` é público; após a mudança, exige segredo do project correto. `SERVICE_CLIENT_AT` continua como super-usuário para as rotas administrativas nesta spec. Unificar essas rotas para um segredo por project fica para uma spec futura.
 - **Performance e escala:** overhead desprezível (comparação de string/mapa em memória por request).
 - **Observabilidade:** logar `project` (já seria natural via `ctxlog`, alinhado com a recomendação da spec 001) nas tentativas de auth rejeitadas, para detectar tentativas de acesso cruzado entre projects.
 
@@ -201,6 +207,6 @@ fmt.Sprintf("GET %s/sdk/{key}", featureFlagPrefix): middlewares.AuthorizationByP
 ## 10. Questões em Aberto
 
 - [x] `PATCH /featureflag/{project}` hoje está sem nenhum middleware (gap pré-existente, `featureflag_handle.go:24`) — corrigir numa spec/PR de segurança separado, ou já aproveitar este ciclo? **Resolvido na spec 003.**
-- [ ] Vale unificar também as rotas administrativas (`SERVICE_CLIENT_AT`) para um segredo por project no futuro, ou o token global de admin é aceitável permanentemente?
-- [ ] Rotação de segredo (`AUTHS`) sem downtime — hoje exige redeploy; se isso virar dor operacional, precisa de spec própria (ex.: suportar 2 segredos válidos por project durante a janela de rotação).
-- [ ] O endpoint `GET /featureflag/{project}/sdk/{key}` não é chamado pelo SDK atual (só `/all`) — mantê-lo com a nova auth mesmo sem uso real, ou avaliar removê-lo em spec separada?
+- [x] Vale unificar também as rotas administrativas (`SERVICE_CLIENT_AT`) para um segredo por project no futuro, ou o token global de admin é aceitável permanentemente? **Sim, vale.** Esta spec não muda a auth administrativa. A unificação fica para uma spec futura.
+- [x] Rotação de segredo (`AUTHS`) sem downtime — hoje exige redeploy; se isso virar dor operacional, precisa de spec própria (ex.: suportar 2 segredos válidos por project durante a janela de rotação). **Ainda não.** Continua não-objetivo desta spec.
+- [x] O endpoint `GET /featureflag/{project}/sdk/{key}` não é chamado pelo SDK atual (só `/all`) — mantê-lo com a nova auth mesmo sem uso real, ou avaliar removê-lo em spec separada? **Manter.** O SDK Go não usa a rota; quem precisar consumir consegue. A rota recebe a mesma auth por project de `/all`.
