@@ -47,6 +47,10 @@ Each domain (`internal/featureflag`, `internal/contenthub`) follows the same lay
 
 - `*_handle.go` - HTTP handlers; owns its route table and URL prefix. Admin routes in both domains are wrapped with `middlewares.RequireServiceOrLogin`, except the routes the SDKs read (`GET /featureflag/{project}/all`, `GET /contenthubs`, `GET /contenthub/sdk/{key}`), which use `middlewares.RequireReaderOrLogin` to also accept `SDK_CLIENT_AT`; Content Hub has no project, so its writes also need the admin role (`middlewares.RequireAdmin`); only the flag SDK route (`/featureflag/{project}/sdk/{key}`) uses `middlewares.Authorization` + `middlewares.CheckPermission(...)`.
 
+Flag-read metrics live in `internal/flagmetrics`, registered from `internal/app/router.go` so they stay more specific than `GET /featureflag/{project}/{key}`:
+
+- `GET /featureflag/{project}/metrics/status` and `POST /featureflag/{project}/metrics` use `RequireReaderOrLogin`, then `RequirePasswordChanged`, then the same project-access check as the flag routes. `SDK_CLIENT_AT` and `SERVICE_CLIENT_AT` pass without project scope; a member login only reaches a released project. A nil `flagmetrics.Store` means metrics are off: both routes answer `404` and the plain text `metrics_disabled`.
+
 **Updates via polling:**
 - There is no server-push channel - flag changes are picked up by the SDK on its next poll. The service layer just persists to the repository on create/update; there is no pub/sub or SSE.
 - The SDK (`sdk/featureflag/sdk.go`) on startup fetches all flags over HTTP into an in-memory map, then `Listen` runs a ticker (`sdk/internal/poll`, interval set by `WithEventualConsistency`) that re-fetches all flags and replaces the whole map, so flags deleted on the server also leave the cache; on error it keeps the last map. `Listen` blocks until its context is cancelled, so it's typically run in a goroutine.

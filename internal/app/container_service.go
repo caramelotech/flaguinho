@@ -17,7 +17,8 @@ type ServiceContainer struct {
 	FeatureFlagService *featureflag.Service
 	ContentHubService  *contenthub.Service
 	UserService        *user.Service
-	MetricsStore       flagmetrics.Store
+	// MetricsStore nulo significa métricas desligadas.
+	MetricsStore flagmetrics.Store
 }
 
 func NewServiceContainer(repositories RepositoryContainer) ServiceContainer {

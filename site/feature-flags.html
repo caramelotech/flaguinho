@@ -103,6 +103,16 @@
                 <td>Remove uma flag</td>
                 <td>SERVICE_CLIENT ou login</td>
               </tr>
+              <tr>
+                <td><code>GET /featureflag/{project}/metrics/status</code></td>
+                <td>Informa se as métricas de leitura estão ativas</td>
+                <td>SDK_CLIENT, SERVICE_CLIENT ou login</td>
+              </tr>
+              <tr>
+                <td><code>POST /featureflag/{project}/metrics</code></td>
+                <td>Grava o lote de leituras de flag</td>
+                <td>SDK_CLIENT, SERVICE_CLIENT ou login</td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -309,6 +319,62 @@
           <div class="code">
             <div class="code__bar"><span>Response 204</span></div>
             <pre><span class="tok-cm">HTTP/1.1 204 No Content</span></pre>
+          </div>
+        </div>
+
+        <div class="http-example">
+          <h3>Status das métricas de leitura</h3>
+          <p>
+            O SDK consulta esta rota antes de enviar leituras. Com métricas ligadas a resposta é
+            <code>{ "enabled": true }</code>. Com métricas desligadas a API responde
+            <code>404</code> e o texto <code>metrics_disabled</code>.
+          </p>
+          <div class="code">
+            <div class="code__bar"><span>Request</span></div>
+            <pre>curl -s http://localhost:3000/featureflag/checkout/metrics/status \
+  -H <span class="tok-str">"Accept: application/json"</span> \
+  -H <span class="tok-str">"Authorization: sdk"</span></pre>
+          </div>
+          <div class="code">
+            <div class="code__bar"><span>Response 200</span></div>
+            <pre>{
+  <span class="tok-key">"enabled"</span>: <span class="tok-key">true</span>
+}</pre>
+          </div>
+          <div class="code">
+            <div class="code__bar"><span>Response 404</span></div>
+            <pre>metrics_disabled</pre>
+          </div>
+        </div>
+
+        <div class="http-example">
+          <h3>Ingerir leituras de flag</h3>
+          <p>
+            Grava o lote com merge por <code>project</code> + <code>eventId</code>. Sucesso responde
+            <code>202</code> sem corpo, inclusive quando há duplicata ou evento descartado.
+            Login de membro só grava no project liberado. Sem credencial: <code>401</code>.
+            Login sem acesso ao project: <code>403</code>.
+          </p>
+          <div class="code">
+            <div class="code__bar"><span>Request</span></div>
+            <pre>curl -i -X POST http://localhost:3000/featureflag/checkout/metrics \
+  -H <span class="tok-str">"Content-Type: application/json"</span> \
+  -H <span class="tok-str">"Authorization: sdk"</span> \
+  -d '{
+    <span class="tok-key">"events"</span>: [
+      {
+        <span class="tok-key">"eventId"</span>: <span class="tok-str">"550e8400-e29b-41d4-a716-446655440000"</span>,
+        <span class="tok-key">"flagName"</span>: <span class="tok-str">"checkout_v2"</span>,
+        <span class="tok-key">"type"</span>: <span class="tok-str">"read"</span>,
+        <span class="tok-key">"eventAt"</span>: <span class="tok-str">"2026-12-22T00:00:00.000Z"</span>,
+        <span class="tok-key">"value"</span>: <span class="tok-key">true</span>
+      }
+    ]
+  }'</pre>
+          </div>
+          <div class="code">
+            <div class="code__bar"><span>Response 202</span></div>
+            <pre><span class="tok-cm">HTTP/1.1 202 Accepted</span></pre>
           </div>
         </div>
 

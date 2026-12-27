@@ -23,7 +23,7 @@ docs: |-
 
   ## Regras do recurso
 
-  - Escrita e leitura administrativa usam o token de serviço; `Get Flag For SDK` só aceita o de SDK; `List Flags` aceita os dois.
+  - Escrita e leitura administrativa usam o token de serviço; `Get Flag For SDK` só aceita o de SDK; `List Flags`, `Metrics Status` e `Metrics Ingest` aceitam o token de SDK, o de serviço ou o login.
   - Com `active: false` a flag fica desligada para todos, mesmo com strategy. A strategy só é avaliada em flags ativas.
   - Com `session_id`, só as sessões da lista recebem `true`. A lista tem prioridade sobre `percent`.
   - Com `percent`, o resultado é estável: a mesma dupla flag e sessão sempre cai no mesmo grupo.

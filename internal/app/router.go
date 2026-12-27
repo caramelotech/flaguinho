@@ -8,6 +8,7 @@ import (
 	"github.com/caramelotech/flaguinho/internal/contenthub"
 	"github.com/caramelotech/flaguinho/internal/dashboard"
 	"github.com/caramelotech/flaguinho/internal/featureflag"
+	"github.com/caramelotech/flaguinho/internal/flagmetrics"
 	"github.com/caramelotech/flaguinho/internal/health"
 	"github.com/caramelotech/flaguinho/internal/middlewares"
 	"github.com/caramelotech/flaguinho/internal/user"
@@ -25,6 +26,7 @@ func NewRouter(services ServiceContainer, ready func(ctx context.Context) error)
 		auth.NewAuthHandler(services.UserService),
 		user.NewUserHandler(services.UserService),
 		featureflag.NewFeatureFlagHandler(services.FeatureFlagService, services.UserService),
+		flagmetrics.NewHandler(services.MetricsStore, services.UserService),
 		contenthub.NewContenthubHandler(services.ContentHubService, services.UserService),
 		dashboard.NewDashboardHandler(),
 	}
