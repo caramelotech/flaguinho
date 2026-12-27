@@ -14,10 +14,10 @@ http:
       {
         "events": [
           {
-            "eventId": "550e8400-e29b-41d4-a716-446655440000",
+            "eventId": "{{$randomUUID}}",
             "flagName": "{{flagName}}",
             "type": "read",
-            "eventAt": "2026-12-22T00:00:00.000Z",
+            "eventAt": "{{$isoTimestamp}}",
             "value": true
           }
         ]
@@ -89,4 +89,4 @@ docs: |-
 
   ## Efeitos colaterais
 
-  Grava os eventos válidos ainda não vistos. Não altera flags.
+  Grava os eventos válidos ainda não vistos. Não altera flags. `eventAt` usa o horário atual porque a API descarta evento fora da janela de 24 horas.
