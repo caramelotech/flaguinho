@@ -3,7 +3,7 @@
 - **Status:** Decidida
 - **Autor:** IsaacDSC
 - **Data:** 2026-12-23
-- **Specs relacionadas:** nenhuma
+- **Specs relacionadas:** [004](../specs/004-persistencia-e-boot-das-metricas-de-leitura.md), [005](../specs/005-status-e-ingestao-de-metricas-de-leitura.md), [006](../specs/006-histograma-de-uso-de-flags.md), [007](../specs/007-coleta-e-envio-de-metricas-no-sdk.md)
 
 ## 1. Contexto
 
