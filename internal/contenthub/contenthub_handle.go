@@ -30,9 +30,9 @@ func NewContenthubHandler(service *Service, checker UserChecker) *ContenthubHand
 	handler.routes = map[string]func(w http.ResponseWriter, r *http.Request){
 		fmt.Sprintf("PATCH %s", contenthubRouterPrefix):         middlewares.RequireServiceOrLogin(handler.requirePasswordChanged(handler.requireAdmin(handler.patchContenthub))),
 		fmt.Sprintf("DELETE %s/{key}", contenthubRouterPrefix):  middlewares.RequireServiceOrLogin(handler.requirePasswordChanged(handler.requireAdmin(handler.deleteContenthub))),
-		fmt.Sprintf("GET %ss", contenthubRouterPrefix):          middlewares.RequireReaderOrLogin(handler.requirePasswordChanged(handler.getAllContenthub)),
-		fmt.Sprintf("GET %s/{key}", contenthubRouterPrefix):     middlewares.RequireServiceOrLogin(handler.requirePasswordChanged(handler.getContentHub)),
-		fmt.Sprintf("GET %s/sdk/{key}", contenthubRouterPrefix): middlewares.RequireReaderOrLogin(handler.requirePasswordChanged(handler.getContentHubBySDK)),
+		fmt.Sprintf("GET %ss", contenthubRouterPrefix):          middlewares.RequireReaderOrLogin(handler.requirePasswordChanged(middlewares.JSON(handler.getAllContenthub))),
+		fmt.Sprintf("GET %s/{key}", contenthubRouterPrefix):     middlewares.RequireServiceOrLogin(handler.requirePasswordChanged(middlewares.JSON(handler.getContentHub))),
+		fmt.Sprintf("GET %s/sdk/{key}", contenthubRouterPrefix): middlewares.RequireReaderOrLogin(handler.requirePasswordChanged(middlewares.JSON(handler.getContentHubBySDK))),
 	}
 
 	return handler
@@ -98,7 +98,6 @@ func (h ContenthubHandler) getContentHub(w http.ResponseWriter, r *http.Request)
 	}
 
 	payload := FromDomain(content)
-	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(payload); err != nil {
 		errorutils.WriteHTTP(w, r, err)
 		return
@@ -118,7 +117,6 @@ func (h ContenthubHandler) getAllContenthub(w http.ResponseWriter, r *http.Reque
 		result = append(result, entity)
 	}
 
-	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(result); err != nil {
 		errorutils.WriteHTTP(w, r, err)
 		return
@@ -158,7 +156,6 @@ func (h ContenthubHandler) getContentHubBySDK(w http.ResponseWriter, r *http.Req
 	}
 
 	payload := FromDomain(content)
-	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(payload); err != nil {
 		errorutils.WriteHTTP(w, r, err)
 		return

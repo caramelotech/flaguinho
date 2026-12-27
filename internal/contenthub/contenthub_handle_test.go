@@ -68,6 +68,32 @@ func TestContenthubHandler(t *testing.T) {
 					t.Errorf("invalid JSON response: %q", rec.Body.String())
 				}
 			}
+			if tt.want == http.StatusNotFound || tt.want == http.StatusInternalServerError {
+				res := rec.Result()
+				defer res.Body.Close()
+				if got := res.Header.Get("Content-Type"); got != "text/plain; charset=utf-8" {
+					t.Errorf("error Content-Type = %q, want text/plain; charset=utf-8", got)
+				}
+			}
+		})
+	}
+	for _, url := range []string{"/contenthub/banner", "/contenthubs", "/contenthub/sdk/banner"} {
+		t.Run("unauthenticated browser "+url, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, url, nil)
+			req.Header.Set("Accept", "text/html")
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, req)
+			res := rec.Result()
+			defer res.Body.Close()
+			if res.StatusCode != http.StatusFound {
+				t.Errorf("status = %d, want %d", res.StatusCode, http.StatusFound)
+			}
+			if got := res.Header.Get("Content-Type"); got != "text/html; charset=utf-8" {
+				t.Errorf("Content-Type = %q, want text/html; charset=utf-8", got)
+			}
+			if got := res.Header.Get("Location"); got != "/auth/login" {
+				t.Errorf("Location = %q, want /auth/login", got)
+			}
 		})
 	}
 }
