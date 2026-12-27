@@ -19,10 +19,11 @@ go test ./... --race         # server tests (matches CI)
 go -C sdk test ./... --race  # SDK tests: ./... at the root does not include them
 go test ./internal/featureflag -run TestName   # single package / single test
 docker-compose up -d         # full stack: app + MongoDB + mongo-express (:8081)
-make ci                      # run the same validations as CI locally (fmt, test, build, govulncheck)
+make ci                      # run the same validations as CI locally (fmt, test, build, govulncheck, image-scan)
+make image-scan              # build the Docker image and scan bases + final image with Trivy
 ```
 
-CI (`.github/workflows/ci.yml`, Go version from `go.mod`) runs on pull requests and pushes to `main`/`master`/`develop`: `gofmt` check, server and SDK tests with `--race`, SDK tests again on the minimum Go version of `sdk/go.mod`, `go build`, and `govulncheck` on both modules. On push to `main` it additionally builds/pushes the Docker image, tagged `caramelotech/flaguinho:{short commit sha}` and `latest`.
+CI (`.github/workflows/ci.yml`, Go version from `go.mod`) runs on pull requests and pushes to `main`/`master`/`develop`: `gofmt` check, server and SDK tests with `--race`, SDK tests again on the minimum Go version of `sdk/go.mod`, `go build`, and `govulncheck` on both modules. It then builds the Docker image and scans `golang:1.27.5-alpine`, `alpine:3.25` and the final image with Trivy, failing on CRITICAL/HIGH findings that have a fix. A weekly schedule rebuilds and rescans. On push to `main` it scans again and, if the scan passes, pushes the Docker image tagged `caramelotech/flaguinho:{short commit sha}` and `latest`.
 
 `loadtest` is a manual load test against a running server (`go run ./loadtest`): it reads flags through the SDK while toggling one of them, and exits with 1 on read errors or stale values.
 
