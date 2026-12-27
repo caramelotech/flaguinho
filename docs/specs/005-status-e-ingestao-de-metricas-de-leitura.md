@@ -1,6 +1,6 @@
 # 005 — Status e ingestão de métricas de leitura
 
-- **Status:** Pronta para implementar
+- **Status:** Implementada
 - **Autor:** IsaacDSC
 - **Data:** 2026-12-27
 - **RFC relacionada:** [RFC 001](../rfc/001-banco-de-metricas-de-leitura.md)
