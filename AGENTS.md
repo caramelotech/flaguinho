@@ -42,9 +42,10 @@ Every route is also served under `/v1`. `internal/health` owns `/ping`, `/ready`
 
 `internal/auth` (login), `internal/user` (accounts, roles and per-project permissions), `internal/dashboard` (admin panel, static files) and `internal/audit` (change log, used by the services and without routes) support the two domains.
 
-Each domain (`internal/featureflag`, `internal/contenthub`) follows the same layering:
+Each domain (`internal/featureflag`, `internal/contenthub`) follows the same layering. Flag-read metrics live in `internal/flagmetrics` (separate from flags and from `internal/health`):
 
 - `*_handle.go` - HTTP handlers; owns its route table and URL prefix. Admin routes in both domains are wrapped with `middlewares.RequireServiceOrLogin`, except the routes the SDKs read (`GET /featureflag/{project}/all`, `GET /contenthubs`, `GET /contenthub/sdk/{key}`), which use `middlewares.RequireReaderOrLogin` to also accept `SDK_CLIENT_AT`; Content Hub has no project, so its writes also need the admin role (`middlewares.RequireAdmin`); only the flag SDK route (`/featureflag/{project}/sdk/{key}`) uses `middlewares.Authorization` + `middlewares.CheckPermission(...)`.
+- Flag usage histogram: `GET /featureflag/{project}/metrics/{flag}` (`internal/flagmetrics`) uses `RequireServiceOrLogin` plus project access. `SDK_CLIENT_AT` is rejected with 401. Query `from`/`to` (RFC 3339, default last 24h, max 48h) and `step` (`5m` or `1h`, default `1h`). Empty buckets are returned as zero. A missing flag is `404 not found featureflag`. With the metrics store unset the route answers `404 metrics_disabled`.
 
 **Updates via polling:**
 - There is no server-push channel - flag changes are picked up by the SDK on its next poll. The service layer just persists to the repository on create/update; there is no pub/sub or SSE.
