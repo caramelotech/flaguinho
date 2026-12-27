@@ -6,6 +6,6 @@ argument-hint: número ou caminho da spec
 
 Siga a skill `implement-from-spec`.
 
-Leia `.grok/skills/implement-from-spec/SKILL.md`.
+Leia `.agents/skills/implement-from-spec/SKILL.md`.
 
 Pedido: $ARGUMENTS

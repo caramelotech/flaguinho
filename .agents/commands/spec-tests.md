@@ -6,6 +6,6 @@ argument-hint: número ou caminho da spec
 
 Siga a skill `tests-from-spec`.
 
-Leia `.grok/skills/tests-from-spec/SKILL.md` e `.grok/skills/write-spec/references/bdd.md`.
+Leia `.agents/skills/tests-from-spec/SKILL.md` e `.agents/skills/write-spec/references/bdd.md`.
 
 Pedido: $ARGUMENTS

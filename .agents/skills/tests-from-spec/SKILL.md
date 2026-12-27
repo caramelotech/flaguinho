@@ -11,7 +11,7 @@ O `.feature` é a fonte. Cada cenário vira teste Go. A spec Markdown entra só 
 
 Pedido: `$ARGUMENTS`
 
-Leia `.grok/skills/write-spec/references/bdd.md` para o significado das tags e da cobertura.
+Leia `.agents/skills/write-spec/references/bdd.md` para o significado das tags e da cobertura.
 
 ## Passos
 

@@ -1,8 +1,8 @@
 # Uso com IA
 
-Comandos do Grok para escrever spec de implementação, implementar o código e gerar os testes a partir do BDD.
+Fluxo compartilhado para escrever spec de implementação, implementar o código e gerar os testes a partir do BDD. As regras ficam em `.agents/`, sem pasta de um agente específico.
 
-Rode estes comandos na raiz do repositório. A pasta precisa estar confiável para o Grok carregar `.grok/commands/` e `.grok/skills/`.
+Rode estes comandos na raiz do repositório. Um agente que carrega `.agents/commands/` e `.agents/skills/` expõe os atalhos `/spec`, `/implement-spec` e `/spec-tests`. Qualquer outro agente segue os mesmos arquivos a partir de `AGENTS.md`.
 
 ## Fluxo
 
@@ -116,8 +116,8 @@ Revise `docs/specs/004-....md` e `docs/specs/004-....feature`. Com a spec em `Pr
 
 | Assunto | Arquivo |
 | --- | --- |
-| Comando `/spec` | `.grok/commands/spec.md` |
-| Comando `/implement-spec` | `.grok/commands/implement-spec.md` |
-| Comando `/spec-tests` | `.grok/commands/spec-tests.md` |
-| Modelo da spec | `.grok/skills/write-spec/references/template.md` |
-| Formato do BDD | `.grok/skills/write-spec/references/bdd.md` |
+| Comando `/spec` | `.agents/commands/spec.md` |
+| Comando `/implement-spec` | `.agents/commands/implement-spec.md` |
+| Comando `/spec-tests` | `.agents/commands/spec-tests.md` |
+| Modelo da spec | `.agents/skills/write-spec/references/template.md` |
+| Formato do BDD | `.agents/skills/write-spec/references/bdd.md` |

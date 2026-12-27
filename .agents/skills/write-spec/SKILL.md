@@ -9,8 +9,8 @@ when-to-use: criar spec, escrever spec, atualizar spec, gerar BDD, spec de imple
 
 Leia e siga estes dois arquivos antes de gravar:
 
-- `.grok/skills/write-spec/references/template.md` — seções, status e o que entra em detalhes de implementação
-- `.grok/skills/write-spec/references/bdd.md` — formato do `.feature`
+- `.agents/skills/write-spec/references/template.md` — seções, status e o que entra em detalhes de implementação
+- `.agents/skills/write-spec/references/bdd.md` — formato do `.feature`
 
 Pedido: `$ARGUMENTS`
 
