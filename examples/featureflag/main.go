@@ -33,7 +33,7 @@ func main() {
 		user := r.URL.Query().Get("user")
 
 		fg := flags.GetFeatureFlag("checkout_v2", user)
-		log.Printf("[*] FlagResponse::%b", fg.Val())
+		log.Printf("[*] FlagResponse::%t", fg.Val())
 		// O mesmo usuário recebe sempre o mesmo resultado. Sem a flag no cache, vale o padrão.
 		if fg.WithDefault(false) {
 			fmt.Fprintln(w, "checkout novo")
