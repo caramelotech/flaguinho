@@ -48,6 +48,20 @@ func (mr *MockFeatureFlagRepositoryMockRecorder) DeleteFF(ctx, project, key inte
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteFF", reflect.TypeOf((*MockFeatureFlagRepository)(nil).DeleteFF), ctx, project, key)
 }
 
+// DeleteFFIfVersion mocks base method.
+func (m *MockFeatureFlagRepository) DeleteFFIfVersion(ctx context.Context, project, key string, expectedVersion Version) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DeleteFFIfVersion", ctx, project, key, expectedVersion)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// DeleteFFIfVersion indicates an expected call of DeleteFFIfVersion.
+func (mr *MockFeatureFlagRepositoryMockRecorder) DeleteFFIfVersion(ctx, project, key, expectedVersion interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteFFIfVersion", reflect.TypeOf((*MockFeatureFlagRepository)(nil).DeleteFFIfVersion), ctx, project, key, expectedVersion)
+}
+
 // GetAllFF mocks base method.
 func (m *MockFeatureFlagRepository) GetAllFF(ctx context.Context, project string) (map[string]Entity, error) {
 	m.ctrl.T.Helper()
@@ -105,4 +119,32 @@ func (m *MockFeatureFlagRepository) SaveFF(ctx context.Context, project string, 
 func (mr *MockFeatureFlagRepositoryMockRecorder) SaveFF(ctx, project, input interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SaveFF", reflect.TypeOf((*MockFeatureFlagRepository)(nil).SaveFF), ctx, project, input)
+}
+
+// CreateFF mocks base method.
+func (m *MockFeatureFlagRepository) CreateFF(ctx context.Context, project string, input Entity) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CreateFF", ctx, project, input)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// CreateFF indicates an expected call of CreateFF.
+func (mr *MockFeatureFlagRepositoryMockRecorder) CreateFF(ctx, project, input interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreateFF", reflect.TypeOf((*MockFeatureFlagRepository)(nil).CreateFF), ctx, project, input)
+}
+
+// SaveFFIfVersion mocks base method.
+func (m *MockFeatureFlagRepository) SaveFFIfVersion(ctx context.Context, project string, input Entity, expectedVersion Version) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "SaveFFIfVersion", ctx, project, input, expectedVersion)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// SaveFFIfVersion indicates an expected call of SaveFFIfVersion.
+func (mr *MockFeatureFlagRepositoryMockRecorder) SaveFFIfVersion(ctx, project, input, expectedVersion interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SaveFFIfVersion", reflect.TypeOf((*MockFeatureFlagRepository)(nil).SaveFFIfVersion), ctx, project, input, expectedVersion)
 }

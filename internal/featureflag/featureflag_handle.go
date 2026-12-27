@@ -1,9 +1,12 @@
 package featureflag
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 
 	"github.com/caramelotech/flaguinho/internal/ctxutils"
@@ -102,12 +105,31 @@ func (h *Handler) createOrUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 
 	keepStrategy := payload.Strategies == nil
-	if err := h.service.CreateOrUpdate(ctx, project, featureflag, keepStrategy); err != nil {
+	force := r.URL.Query().Get("force") == "true"
+	saved, err := h.service.CreateOrUpdate(ctx, project, featureflag, keepStrategy, force)
+	if err != nil {
+		var conflict *VersionConflictError
+		if errors.As(err, &conflict) {
+			writeFlagJSON(w, http.StatusConflict, conflict.Current)
+			return
+		}
 		errorutils.WriteHTTP(w, r, err)
 		return
 	}
 
-	w.WriteHeader(http.StatusNoContent)
+	writeFlagJSON(w, http.StatusOK, saved)
+}
+
+func writeFlagJSON(w http.ResponseWriter, status int, entity Entity) {
+	output, err := json.Marshal(entity)
+	if err != nil {
+		http.Error(w, "internal server error", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	w.Write(output)
 }
 
 func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
@@ -125,12 +147,47 @@ func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.service.RemoveFeatureFlag(ctx, project, key); err != nil {
+	version, err := deleteVersion(r)
+	if err != nil {
+		errorutils.WriteHTTP(w, r, err)
+		return
+	}
+
+	force := r.URL.Query().Get("force") == "true"
+	if err := h.service.RemoveFeatureFlag(ctx, project, key, version, force); err != nil {
+		var conflict *VersionConflictError
+		if errors.As(err, &conflict) {
+			writeFlagJSON(w, http.StatusConflict, conflict.Current)
+			return
+		}
 		errorutils.WriteHTTP(w, r, err)
 		return
 	}
 
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func deleteVersion(r *http.Request) (Version, error) {
+	defer r.Body.Close()
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			return 0, err
+		}
+		return 0, errorutils.NewValidationError("error reading request body")
+	}
+	if len(bytes.TrimSpace(body)) == 0 {
+		return 0, nil
+	}
+
+	var payload struct {
+		Version int `json:"version"`
+	}
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return 0, errorutils.NewValidationError("invalid JSON body")
+	}
+	return Version(payload.Version), nil
 }
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
@@ -185,7 +242,7 @@ func (h *Handler) getFeatureFlagBySDK(w http.ResponseWriter, r *http.Request) {
 	}
 
 	sessionID := r.Header.Get("session_id")
-	statusFF, err := h.service.GetFeatureFlagBySDK(ctx, project, key, sessionID)
+	flag, err := h.service.GetFeatureFlagBySDK(ctx, project, key, sessionID)
 
 	if err != nil {
 		errorutils.WriteHTTP(w, r, err)
@@ -193,7 +250,7 @@ func (h *Handler) getFeatureFlagBySDK(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.WriteHeader(http.StatusOK)
-	w.Write([]byte(fmt.Sprintf(`{"status": "%t"}`, statusFF)))
+	w.Write([]byte(fmt.Sprintf(`{"status": "%t", "version": %d}`, flag.Active, flag.Version)))
 }
 
 // filterAccessibleProjects reduz projects à sublista que emailValue pode

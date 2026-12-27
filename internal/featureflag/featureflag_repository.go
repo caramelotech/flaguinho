@@ -70,8 +70,58 @@ func (fr *Repository) SaveFF(ctx context.Context, project string, input Entity) 
 		store[project] = map[string]Entity{}
 	}
 
+	input.Version = input.Version.Normalize()
 	store[project][input.FlagName] = input
 
+	return fr.writeStore(store)
+}
+
+func (fr *Repository) CreateFF(ctx context.Context, project string, input Entity) error {
+	fr.mu.Lock()
+	defer fr.mu.Unlock()
+
+	store, err := fr.readStore()
+	if err != nil {
+		return err
+	}
+
+	if store[project] == nil {
+		store[project] = map[string]Entity{}
+	}
+	if _, exists := store[project][input.FlagName]; exists {
+		return ErrFlagExists
+	}
+
+	input.Version = input.Version.Normalize()
+	store[project][input.FlagName] = input
+	return fr.writeStore(store)
+}
+
+func (fr *Repository) SaveFFIfVersion(ctx context.Context, project string, input Entity, expectedVersion Version) error {
+	fr.mu.Lock()
+	defer fr.mu.Unlock()
+
+	store, err := fr.readStore()
+	if err != nil {
+		return err
+	}
+
+	flags, ok := store[project]
+	if !ok {
+		return errorutils.NewNotFoundError("featureflag")
+	}
+
+	current, ok := flags[input.FlagName]
+	if !ok {
+		return errorutils.NewNotFoundError("featureflag")
+	}
+
+	if current.Version.Normalize() != expectedVersion.Normalize() {
+		return ErrVersionMismatch
+	}
+
+	input.Version = input.Version.Normalize()
+	store[project][input.FlagName] = input
 	return fr.writeStore(store)
 }
 
@@ -90,6 +140,7 @@ func (fr *Repository) GetFF(ctx context.Context, project, key string) (Entity, e
 	}
 
 	if output, ok := flags[key]; ok {
+		output.Version = output.Version.Normalize()
 		return output, nil
 	}
 
@@ -106,7 +157,12 @@ func (fr *Repository) GetAllFF(ctx context.Context, project string) (map[string]
 	}
 
 	if flags, ok := store[project]; ok {
-		return flags, nil
+		normalized := make(map[string]Entity, len(flags))
+		for name, entity := range flags {
+			entity.Version = entity.Version.Normalize()
+			normalized[name] = entity
+		}
+		return normalized, nil
 	}
 
 	return map[string]Entity{}, nil
@@ -129,6 +185,33 @@ func (fr *Repository) ListProjects(ctx context.Context) ([]string, error) {
 	sort.Strings(projects)
 
 	return projects, nil
+}
+
+func (fr *Repository) DeleteFFIfVersion(ctx context.Context, project, key string, expectedVersion Version) error {
+	fr.mu.Lock()
+	defer fr.mu.Unlock()
+
+	store, err := fr.readStore()
+	if err != nil {
+		return err
+	}
+
+	flags, ok := store[project]
+	if !ok {
+		return errorutils.NewNotFoundError("featureflag")
+	}
+
+	current, ok := flags[key]
+	if !ok {
+		return errorutils.NewNotFoundError("featureflag")
+	}
+
+	if current.Version.Normalize() != expectedVersion.Normalize() {
+		return ErrVersionMismatch
+	}
+
+	delete(flags, key)
+	return fr.writeStore(store)
 }
 
 func (fr *Repository) DeleteFF(ctx context.Context, project, key string) error {

@@ -164,7 +164,39 @@ func every(ctx context.Context, interval time.Duration, action func()) {
 }
 
 func saveFlag(name string, active bool) error {
-	body, err := json.Marshal(map[string]any{"flag_name": name, "description": "teste de carga", "active": active})
+	client := &http.Client{Timeout: requestTimeout}
+
+	getRequest, err := http.NewRequest(http.MethodGet, serverURL+"/featureflag/"+project+"/"+name, nil)
+	if err != nil {
+		return err
+	}
+	getRequest.Header.Set("Authorization", serviceToken)
+	getResponse, err := client.Do(getRequest)
+	if err != nil {
+		return err
+	}
+	defer getResponse.Body.Close()
+
+	var version int
+	switch getResponse.StatusCode {
+	case http.StatusOK:
+		var current struct {
+			Version int `json:"version"`
+		}
+		if err := json.NewDecoder(getResponse.Body).Decode(&current); err != nil {
+			return err
+		}
+		version = current.Version
+	case http.StatusNotFound:
+	default:
+		return fmt.Errorf("status %s", getResponse.Status)
+	}
+
+	payload := map[string]any{"flag_name": name, "description": "teste de carga", "active": active}
+	if version > 0 {
+		payload["version"] = version
+	}
+	body, err := json.Marshal(payload)
 	if err != nil {
 		return err
 	}
@@ -174,13 +206,12 @@ func saveFlag(name string, active bool) error {
 	}
 	request.Header.Set("Authorization", serviceToken)
 
-	client := &http.Client{Timeout: requestTimeout}
 	response, err := client.Do(request)
 	if err != nil {
 		return err
 	}
 	defer response.Body.Close()
-	if response.StatusCode != http.StatusNoContent {
+	if response.StatusCode != http.StatusOK {
 		return fmt.Errorf("status %s", response.Status)
 	}
 	return nil

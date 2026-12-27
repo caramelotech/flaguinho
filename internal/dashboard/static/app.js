@@ -63,6 +63,7 @@
   const LAST_PROJECT_KEY = "ff_dashboard_last_project";
   const THEME_KEY = "ff_dashboard_theme";
   let editingFlagName = null;
+  let editingFlagVersion = null;
   let editingUserEmail = null;
 
   function systemPrefersDark() {
@@ -102,12 +103,26 @@
     const res = await fetch(url, options);
     if (!res.ok) {
       const text = await res.text().catch(() => "");
-      throw new Error(text || `Request failed with status ${res.status}`);
+      const error = new Error(requestErrorMessage(res.status, text));
+      error.status = res.status;
+      throw error;
     }
     if (res.status === 204) return null;
     const contentType = res.headers.get("content-type") || "";
     if (contentType.includes("application/json")) return res.json();
     return null;
+  }
+
+  function requestErrorMessage(status, text) {
+    if (status === 409) {
+      try {
+        const current = JSON.parse(text);
+        if (current && current.flag_name) {
+          return `Flag "${current.flag_name}" was changed by someone else (now version ${current.version}). The list was reloaded.`;
+        }
+      } catch (_) {}
+    }
+    return text || `Request failed with status ${status}`;
   }
 
   async function loadProjects() {
@@ -227,10 +242,13 @@
         flag_name: flag.flag_name,
         active: !flag.active,
         strategy: toStrategyDtoPayload(flag.strategy),
-      });
+      }, flag.version);
       await loadFlags(state.project);
     } catch (e) {
       alert(`Failed to update flag: ${e.message}`);
+      if (e.status === 409) {
+        await loadFlags(state.project);
+      }
     }
   }
 
@@ -240,10 +258,15 @@
     try {
       await fetchJSON(`/featureflag/${encodeURIComponent(state.project)}/${encodeURIComponent(flag.flag_name)}`, {
         method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ version: flag.version }),
       });
       await loadFlags(state.project);
     } catch (e) {
       alert(`Failed to delete flag: ${e.message}`);
+      if (e.status === 409) {
+        await loadFlags(state.project);
+      }
     }
   }
 
@@ -260,7 +283,10 @@
     };
   }
 
-  async function saveFlag(payload) {
+  async function saveFlag(payload, version) {
+    if (version) {
+      payload.version = version;
+    }
     await fetchJSON(`/featureflag/${encodeURIComponent(state.project)}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -268,8 +294,17 @@
     });
   }
 
+  function fillFlagForm(flag) {
+    flagNameInput.value = flag.flag_name;
+    flagActiveInput.checked = !!flag.active;
+    const strategy = flag.strategy || {};
+    flagPercentInput.value = strategy.percent || "";
+    flagSessionsInput.value = sessionKeys(strategy).join(", ");
+  }
+
   function openNewModal() {
     editingFlagName = null;
+    editingFlagVersion = null;
     modalTitle.textContent = "New feature flag";
     flagForm.reset();
     flagNameInput.disabled = false;
@@ -280,15 +315,19 @@
 
   function openEditModal(flag) {
     editingFlagName = flag.flag_name;
+    editingFlagVersion = flag.version;
     modalTitle.textContent = `Edit "${flag.flag_name}"`;
-    flagNameInput.value = flag.flag_name;
+    fillFlagForm(flag);
     flagNameInput.disabled = true;
-    flagActiveInput.checked = !!flag.active;
-    const strategy = flag.strategy || {};
-    flagPercentInput.value = strategy.percent || "";
-    flagSessionsInput.value = sessionKeys(strategy).join(", ");
     formError.classList.add("hidden");
     flagModal.classList.remove("hidden");
+  }
+
+  function refreshEditModalAfterConflict() {
+    const current = state.flags.find((flag) => flag.flag_name === editingFlagName);
+    if (!current) return;
+    editingFlagVersion = current.version;
+    fillFlagForm(current);
   }
 
   function closeFlagModal() {
@@ -511,10 +550,14 @@
     };
 
     try {
-      await saveFlag(payload);
+      await saveFlag(payload, editingFlagName ? editingFlagVersion : undefined);
       closeFlagModal();
       await loadFlags(state.project);
     } catch (err) {
+      if (err.status === 409) {
+        await loadFlags(state.project);
+        refreshEditModalAfterConflict();
+      }
       formError.textContent = err.message;
       formError.classList.remove("hidden");
     }

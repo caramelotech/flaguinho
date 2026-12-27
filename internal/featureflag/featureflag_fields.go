@@ -7,4 +7,5 @@ const (
 	strategies = "strategy"
 	active     = "active"
 	createdAt  = "created_at"
+	version    = "version"
 )

@@ -51,6 +51,7 @@ func (mr *MongoDBRepository) SaveFF(ctx context.Context, project string, input E
 			strategies:                 input.Strategies,
 			active:                     input.Active,
 			createdAt:                  input.CreatedAt,
+			version:                    input.Version.Normalize(),
 		},
 	}
 
@@ -58,6 +59,58 @@ func (mr *MongoDBRepository) SaveFF(ctx context.Context, project string, input E
 	_, err := mr.collection.UpdateOne(ctx, filter, update, opts)
 	if err != nil {
 		return err
+	}
+
+	return nil
+}
+
+func (mr *MongoDBRepository) CreateFF(ctx context.Context, project string, input Entity) error {
+	ctx, cancel := context.WithTimeout(ctx, mr.timeout)
+	defer cancel()
+
+	input.Project = project
+	input.Version = input.Version.Normalize()
+	_, err := mr.collection.InsertOne(ctx, input)
+	if mongo.IsDuplicateKeyError(err) {
+		return ErrFlagExists
+	}
+	return err
+}
+
+func (mr *MongoDBRepository) SaveFFIfVersion(ctx context.Context, project string, input Entity, expectedVersion Version) error {
+	ctx, cancel := context.WithTimeout(ctx, mr.timeout)
+	defer cancel()
+
+	expectedVersion = expectedVersion.Normalize()
+	filter := bson.M{projectIndexModel.String(): project, flagNameIndexModel.String(): input.FlagName}
+	if expectedVersion == 1 {
+		filter["$or"] = []bson.M{
+			{version: 1},
+			{version: bson.M{"$exists": false}},
+			{version: 0},
+		}
+	} else {
+		filter[version] = expectedVersion
+	}
+
+	update := bson.M{
+		"$set": bson.M{
+			id:                         input.ID,
+			projectIndexModel.String(): project,
+			flagName:                   input.FlagName,
+			strategies:                 input.Strategies,
+			active:                     input.Active,
+			createdAt:                  input.CreatedAt,
+			version:                    input.Version.Normalize(),
+		},
+	}
+
+	result, err := mr.collection.UpdateOne(ctx, filter, update)
+	if err != nil {
+		return err
+	}
+	if result.MatchedCount == 0 {
+		return ErrVersionMismatch
 	}
 
 	return nil
@@ -78,6 +131,7 @@ func (mr *MongoDBRepository) GetFF(ctx context.Context, project, key string) (En
 		return Entity{}, err
 	}
 
+	entity.Version = entity.Version.Normalize()
 	return entity, nil
 }
 
@@ -97,6 +151,7 @@ func (mr *MongoDBRepository) GetAllFF(ctx context.Context, project string) (map[
 		if err := cursor.Decode(&entity); err != nil {
 			return map[string]Entity{}, err
 		}
+		entity.Version = entity.Version.Normalize()
 		result[entity.FlagName] = entity
 	}
 
@@ -126,6 +181,33 @@ func (mr *MongoDBRepository) ListProjects(ctx context.Context) ([]string, error)
 	sort.Strings(projects)
 
 	return projects, nil
+}
+
+func (mr *MongoDBRepository) DeleteFFIfVersion(ctx context.Context, project, key string, expectedVersion Version) error {
+	ctx, cancel := context.WithTimeout(ctx, mr.timeout)
+	defer cancel()
+
+	expectedVersion = expectedVersion.Normalize()
+	filter := bson.M{projectIndexModel.String(): project, flagNameIndexModel.String(): key}
+	if expectedVersion == 1 {
+		filter["$or"] = []bson.M{
+			{version: 1},
+			{version: bson.M{"$exists": false}},
+			{version: 0},
+		}
+	} else {
+		filter[version] = expectedVersion
+	}
+
+	result, err := mr.collection.DeleteOne(ctx, filter)
+	if err != nil {
+		return err
+	}
+	if result.DeletedCount == 0 {
+		return ErrVersionMismatch
+	}
+
+	return nil
 }
 
 func (mr *MongoDBRepository) DeleteFF(ctx context.Context, project, key string) error {

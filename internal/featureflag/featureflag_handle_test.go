@@ -118,9 +118,11 @@ func TestRequireProjectAccess_WriteAndReadByKey(t *testing.T) {
 	control := gomock.NewController(t)
 	repo := NewMockFeatureFlagRepository(control)
 	repo.EXPECT().GetFF(gomock.Any(), gomock.Any(), gomock.Any()).
-		Return(Entity{}, nil).AnyTimes()
+		Return(Entity{Version: 1}, nil).AnyTimes()
 	repo.EXPECT().SaveFF(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
+	repo.EXPECT().SaveFFIfVersion(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 	repo.EXPECT().DeleteFF(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
+	repo.EXPECT().DeleteFFIfVersion(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 
 	service := NewFeatureflagService(repo, noopAuditor{})
 	checker := fakeChecker{allowed: map[string]bool{"checkout": true}}
@@ -134,7 +136,7 @@ func TestRequireProjectAccess_WriteAndReadByKey(t *testing.T) {
 		want   int
 	}{
 		{name: "PATCH denied on ungranted project", method: http.MethodPatch, path: "/featureflag/billing", want: http.StatusForbidden},
-		{name: "PATCH allowed on granted project", method: http.MethodPatch, path: "/featureflag/checkout", want: http.StatusNoContent},
+		{name: "PATCH allowed on granted project", method: http.MethodPatch, path: "/featureflag/checkout", want: http.StatusOK},
 		{name: "DELETE denied on ungranted project", method: http.MethodDelete, path: "/featureflag/billing/some-flag", want: http.StatusForbidden},
 		{name: "DELETE allowed on granted project", method: http.MethodDelete, path: "/featureflag/checkout/some-flag", want: http.StatusNoContent},
 		{name: "GET by key denied on ungranted project", method: http.MethodGet, path: "/featureflag/billing/some-flag", want: http.StatusForbidden},
@@ -145,7 +147,10 @@ func TestRequireProjectAccess_WriteAndReadByKey(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var req *http.Request
 			if tt.method == http.MethodPatch {
-				req = httptest.NewRequest(tt.method, tt.path, strings.NewReader(`{"flag_name":"some-flag","active":true}`))
+				req = httptest.NewRequest(tt.method, tt.path, strings.NewReader(`{"flag_name":"some-flag","active":true,"version":1}`))
+				req.Header.Set("Content-Type", "application/json")
+			} else if tt.method == http.MethodDelete {
+				req = httptest.NewRequest(tt.method, tt.path, strings.NewReader(`{"version":1}`))
 				req.Header.Set("Content-Type", "application/json")
 			} else {
 				req = httptest.NewRequest(tt.method, tt.path, nil)

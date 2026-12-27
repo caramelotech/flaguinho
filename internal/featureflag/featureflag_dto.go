@@ -14,6 +14,7 @@ type Dto struct {
 	FlagName   string                `json:"flag_name"`
 	Active     bool                  `json:"active"`
 	Strategies *strategy.StrategyDto `json:"strategy,omitempty"`
+	Version    int                   `json:"version"`
 }
 
 func ToDomain(project string, input Dto) (Entity, error) {
@@ -40,6 +41,7 @@ func ToDomain(project string, input Dto) (Entity, error) {
 		Strategies: strategies,
 		Active:     input.Active,
 		CreatedAt:  time.Now(),
+		Version:    Version(input.Version),
 	}, nil
 }
 
@@ -50,5 +52,6 @@ func DtoFromDomain(ff Entity) Dto {
 		FlagName:   ff.FlagName,
 		Active:     ff.Active,
 		Strategies: &strategies,
+		Version:    int(ff.Version),
 	}
 }

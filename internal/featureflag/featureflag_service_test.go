@@ -40,7 +40,7 @@ func TestFeatureflagService_CreateOrUpdate(t *testing.T) {
 			args: args{
 				behavior: func(ff Entity) {
 					repository.EXPECT().GetFF(gomock.Any(), gomock.Any(), gomock.Any()).Return(ff, nil)
-					repository.EXPECT().SaveFF(gomock.Any(), gomock.Any(), ff).Return(nil)
+					repository.EXPECT().SaveFFIfVersion(gomock.Any(), gomock.Any(), gomock.Any(), Version(1)).Return(nil)
 				},
 				featureflag: Entity{
 					ID:         uuid.New(),
@@ -48,6 +48,7 @@ func TestFeatureflagService_CreateOrUpdate(t *testing.T) {
 					Strategies: strategy.Strategy{},
 					Active:     true,
 					CreatedAt:  time.Now(),
+					Version:    1,
 				},
 			},
 			wantErr: false,
@@ -59,8 +60,10 @@ func TestFeatureflagService_CreateOrUpdate(t *testing.T) {
 			},
 			args: args{
 				behavior: func(ff Entity) {
+					created := ff
+					created.Version = 1
 					repository.EXPECT().GetFF(gomock.Any(), gomock.Any(), gomock.Any()).Return(Entity{}, errorutils.NewNotFoundError("featureflag"))
-					repository.EXPECT().SaveFF(gomock.Any(), gomock.Any(), ff).Return(nil)
+					repository.EXPECT().CreateFF(gomock.Any(), gomock.Any(), created).Return(nil)
 				},
 				featureflag: Entity{
 					ID:       uuid.New(),
@@ -105,7 +108,7 @@ func TestFeatureflagService_CreateOrUpdate(t *testing.T) {
 				auditor:    noopAuditor{},
 			}
 			tt.args.behavior(tt.args.featureflag)
-			if err := repo.CreateOrUpdate(context.Background(), "proj-a", tt.args.featureflag, false); (err != nil) != tt.wantErr {
+			if _, err := repo.CreateOrUpdate(context.Background(), "proj-a", tt.args.featureflag, false, false); (err != nil) != tt.wantErr {
 				t.Errorf("CreateOrUpdate() error = %v, wantErr %v", err, tt.wantErr)
 			}
 		})
@@ -257,9 +260,9 @@ func TestFeatureflagService_InactiveOverridesStrategy(t *testing.T) {
 				t.Errorf("GetFeatureFlag() = %v, %v; want false, nil", entity.Active, err)
 			}
 
-			active, err := service.GetFeatureFlagBySDK(context.Background(), "proj-a", "flag", "user-1")
-			if active || err != nil {
-				t.Errorf("GetFeatureFlagBySDK() = %v, %v; want false, nil", active, err)
+			flag, err := service.GetFeatureFlagBySDK(context.Background(), "proj-a", "flag", "user-1")
+			if flag.Active || err != nil {
+				t.Errorf("GetFeatureFlagBySDK() = %v, %v; want false, nil", flag.Active, err)
 			}
 		})
 	}
