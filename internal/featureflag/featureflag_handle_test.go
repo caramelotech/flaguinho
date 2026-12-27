@@ -232,7 +232,7 @@ func TestGetFeatureFlagBySDK_ReturnsBool(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d, body=%s", rec.Code, http.StatusOK, rec.Body.String())
 	}
-	if got := rec.Body.String(); got != `{"status": true}` {
-		t.Errorf("body = %s, want %s", got, `{"status": true}`)
+	if got := rec.Body.String(); got != `{"status":true}` {
+		t.Errorf("body = %s, want %s", got, `{"status":true}`)
 	}
 }
