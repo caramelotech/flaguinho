@@ -329,7 +329,14 @@
           Instancie com <code>host</code> + <code>project</code>.
           <code>Listen</code> bloqueia até o contexto cancelar — rode em goroutine.
           <code>WithEventualConsistency</code> define o intervalo de refresh. A app avalia
-          flags no cache local (sem rede por chamada).
+          flags no cache local (sem rede por chamada). Depois de carregar as flags,
+          <code>Listen</code> consulta se as métricas de leitura estão ativas. Com métricas
+          ativas, cada leitura bem-sucedida entra na memória e a Task envia o lote no
+          intervalo <code>FLAGUINHO_METRICS_INTERVAL</code> (padrão <code>60s</code>).
+          <code>FLAGUINHO_METRICS_BUFFER_LIMIT</code> limita essa memória (padrão
+          <code>10000</code>). Falha de métrica não muda o valor da flag. No desligamento,
+          chame <code>Close</code> para enviar o que restou. Sem <code>Close</code>, o buffer
+          se perde. Cancelar o contexto de <code>Listen</code> não envia o buffer.
         </p>
         <div class="code">
           <div class="code__bar"><span>Go</span></div>
@@ -345,7 +352,13 @@ go func() {
 
 on := ff.GetFeatureFlag(<span class="tok-str">"checkout_v2"</span>).WithDefault(<span class="tok-key">false</span>)
 pct, err := ff.GetFeatureFlag(<span class="tok-str">"rollout_50"</span>).Err()
-beta, _ := ff.GetFeatureFlag(<span class="tok-str">"beta_users"</span>, sessionID).Err()</pre>
+beta, _ := ff.GetFeatureFlag(<span class="tok-str">"beta_users"</span>, sessionID).Err()
+
+closeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+defer cancel()
+if err := ff.Close(closeCtx); err != nil {
+  log.Printf(<span class="tok-str">"métricas sem envio no encerramento: %v"</span>, err)
+}</pre>
         </div>
       </main>
     </div>
