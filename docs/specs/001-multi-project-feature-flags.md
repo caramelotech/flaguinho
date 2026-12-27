@@ -12,6 +12,8 @@
 > - **Acesso humano por project existe:** usuários `member` só acessam os projects liberados (ver spec 003). O vínculo entre token de SDK e project continua em aberto (spec 002).
 > - **Caminhos:** `pkg/` e `cmd/containers/` foram para `internal/`.
 
+> **Atualização (2026-12-27):** as duas questões que restavam na seção 9 foram fechadas. Content Hub multi-project não entra agora. O vínculo token ↔ project não entra neste PR.
+
 ## 1. Contexto e Problema
 
 Hoje o domínio de Feature Flag é **global e single-tenant**. O prefixo de rota é fixo em `internal/featureflag/featureflag_handle.go:18`:
@@ -170,7 +172,7 @@ type Adapter interface {
 ## 9. Questões em Aberto
 
 - [x] jsonfile: mapa aninhado (`map[project]map[flag]Entity`) num só arquivo **ou** arquivo-por-project? (contenção vs. simplicidade) **Mapa aninhado em arquivo único.**
-- [ ] Vincular token ↔ project (autorização por contexto) — nesta spec ou em uma subsequente de segurança?
+- [x] Vincular token ↔ project (autorização por contexto) — nesta spec ou em uma subsequente de segurança? **Não vamos fazer isso neste PR.**
 - [x] Precisamos validar `project` contra uma allowlist (projects pré-registrados) ou aceitar qualquer identificador com formato válido? **Só formato, sem allowlist.**
-- [ ] Content Hub deve seguir o mesmo padrão numa spec irmã?
+- [x] Content Hub deve seguir o mesmo padrão numa spec irmã? **Não vamos fazer agora.**
 ```
