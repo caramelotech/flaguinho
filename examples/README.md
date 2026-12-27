@@ -20,6 +20,8 @@ go run ./examples/featureflag
 curl "http://localhost:8080/checkout?user=ana"
 ```
 
+O SDK confirma se as métricas de leitura estão ativas e, nesse caso, envia o lote no intervalo `FLAGUINHO_METRICS_INTERVAL` (padrão `60s`). No encerramento, `Ctrl+C` ou `SIGTERM` chama `Close` com prazo de 5 segundos para enviar o que restou. Sem `Close`, o buffer ainda não enviado se perde.
+
 ## Content Hub
 
 Crie o conteúdo:
