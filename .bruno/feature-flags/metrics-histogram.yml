@@ -1,0 +1,89 @@
+info:
+  name: Metrics Histogram
+  type: http
+  seq: 11
+  tags:
+    - read
+
+http:
+  method: GET
+  url: "{{baseUrl}}/featureflag/{{project}}/metrics/{{flagName}}"
+  params:
+    - name: from
+      value: ""
+      description: "Início da janela em RFC 3339. Omitido com to: últimas 24 horas"
+      enabled: false
+    - name: to
+      value: ""
+      description: "Fim da janela em RFC 3339. Omitido com from: agora"
+      enabled: false
+    - name: step
+      value: "1h"
+      description: "5m ou 1h. Padrão 1h"
+      enabled: false
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        test("returns the flag usage histogram", () => {
+          expect(res.status).to.equal(200);
+          expect(res.body).to.have.property("flagName");
+          expect(res.body).to.have.property("buckets");
+          expect(res.body.step).to.be.oneOf(["5m", "1h"]);
+        });
+
+settings:
+  encodeUrl: true
+
+docs: |-
+  # Metrics Histogram
+
+  Consulta o volume de leituras de uma flag em histograma. Cada leitura bem-sucedida conta; a resposta não inclui `sessionId`.
+
+  ## Autenticação
+
+  Herdada: token de serviço. Também aceita o cookie `ff_session`; nesse caso, `member` precisa ter acesso ao project e a senha inicial já trocada. O token do SDK (`SDK_CLIENT_AT`) recebe 401.
+
+  ## Parâmetros de caminho
+
+  | Nome | Tipo | Obrigatório | Regras |
+  | ---- | ---- | ----------- | ------ |
+  | `project` | string | sim | `^[a-z0-9][a-z0-9-]{0,63}$`, senão 400 |
+  | `flag` | string | sim | `flag_name` da flag. Flag inexistente ou apagada: 404 `not found featureflag` |
+
+  ## Query
+
+  | Nome | Tipo | Obrigatório | Regras |
+  | ---- | ---- | ----------- | ------ |
+  | `from` | string | não | RFC 3339. Omitido junto com `to`: últimas 24 horas. Só um dos dois: 400 `invalid histogram query` |
+  | `to` | string | não | RFC 3339. `from` precisa ser anterior a `to`. Janela máxima: 48 horas |
+  | `step` | string | não | `5m` ou `1h`. Padrão `1h`. Outro valor: 400 `invalid histogram query` |
+
+  ## Regras de negócio
+
+  Buckets cobrem `[from, to)` no passo pedido, alinhados ao passo (`5m` no minuto múltiplo de 5; `1h` na hora UTC). Bucket sem leitura sai com `true` 0, `false` 0 e `total` 0. Com `5m` e 48 horas, no máximo 576 buckets. Com métricas desligadas: 404 `metrics_disabled`.
+
+  ## Dependências
+
+  A flag precisa existir: rode `Save Flag` antes. A consulta só devolve 200 com o store de métricas ligado (`METRICS_STORE=mongodb`).
+
+  ## Respostas
+
+  | Status | Quando |
+  | ------ | ------ |
+  | 200 | Histograma com `flagName`, `project`, `from`, `to`, `step` e `buckets` |
+  | 400 | `project` inválido, ou `from`/`to`/`step` inválidos / janela acima de 48 horas |
+  | 401 | Sem token de serviço nem sessão válida, ou token do SDK |
+  | 403 | Na sessão: sem acesso ao project ou troca de senha pendente |
+  | 404 | Métricas desligadas (`metrics_disabled`) ou flag inexistente/apagada (`not found featureflag`) |
+  | 503 | Falha do store de métricas (`metrics store unavailable`) |
+
+  ## Efeitos colaterais
+
+  Nenhum (somente leitura).

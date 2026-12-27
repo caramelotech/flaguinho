@@ -98,7 +98,7 @@ func metricsMux(store Store, logs *logCapture) http.Handler {
 		ServiceClientAT: "service-token",
 		SDKClientAT:     "sdk-token",
 	})
-	handler := NewHandler(store, fakeChecker{allowed: map[string]bool{"checkout": true}})
+	handler := NewHandler(store, fakeFlags{}, fakeChecker{allowed: map[string]bool{"checkout": true}})
 	mux := http.NewServeMux()
 	for pattern, route := range handler.GetRoutes() {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
@@ -321,7 +321,7 @@ func withDeniedMember(next http.Handler) http.Handler {
 		ServiceClientAT: "service-token",
 		SDKClientAT:     "sdk-token",
 	})
-	handler := NewHandler(newMemoryStore(), fakeChecker{allowed: map[string]bool{}})
+	handler := NewHandler(newMemoryStore(), fakeFlags{}, fakeChecker{allowed: map[string]bool{}})
 	mux := http.NewServeMux()
 	for pattern, route := range handler.GetRoutes() {
 		mux.HandleFunc(pattern, route)

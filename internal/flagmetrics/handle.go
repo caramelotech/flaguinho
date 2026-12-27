@@ -6,6 +6,7 @@ import (
 
 	"github.com/caramelotech/flaguinho/internal/ctxutils"
 	"github.com/caramelotech/flaguinho/internal/errorutils"
+	"github.com/caramelotech/flaguinho/internal/featureflag"
 	"github.com/caramelotech/flaguinho/internal/middlewares"
 )
 
@@ -16,22 +17,25 @@ type ProjectAccessChecker interface {
 	MustChangePassword(ctx context.Context, email string) (bool, error)
 }
 
-// Handler expõe o status e a ingestão de métricas de leitura.
-// store nulo significa métricas desligadas.
+// Handler expõe as rotas de métricas de leitura. store nulo significa
+// métricas desligadas. flags entra só para GetFF no histograma.
 type Handler struct {
 	routes  map[string]func(w http.ResponseWriter, r *http.Request)
 	store   Store
+	flags   featureflag.Adapter
 	checker ProjectAccessChecker
 }
 
-func NewHandler(store Store, checker ProjectAccessChecker) *Handler {
+func NewHandler(store Store, flags featureflag.Adapter, checker ProjectAccessChecker) *Handler {
 	handler := &Handler{
 		store:   store,
+		flags:   flags,
 		checker: checker,
 	}
 	handler.routes = map[string]func(w http.ResponseWriter, r *http.Request){
 		"GET /featureflag/{project}/metrics/status": handler.reader(handler.status),
 		"POST /featureflag/{project}/metrics":       handler.reader(handler.ingest),
+		"GET /featureflag/{project}/metrics/{flag}": handler.service(handler.histogram),
 	}
 	return handler
 }
@@ -44,6 +48,13 @@ func (h *Handler) GetRoutes() map[string]func(w http.ResponseWriter, r *http.Req
 // project, no mesmo critério das rotas de leitura de flag.
 func (h *Handler) reader(inner http.HandlerFunc) http.HandlerFunc {
 	return middlewares.RequireReaderOrLogin(h.requirePasswordChanged(h.requireProjectAccess(inner)))
+}
+
+// service é RequireServiceOrLogin + RequirePasswordChanged + acesso ao project.
+// O token do SDK não passa: RequireServiceOrLogin só aceita SERVICE_CLIENT_AT
+// ou sessão de login.
+func (h *Handler) service(inner http.HandlerFunc) http.HandlerFunc {
+	return middlewares.RequireServiceOrLogin(h.requirePasswordChanged(h.requireProjectAccess(inner)))
 }
 
 func (h *Handler) requirePasswordChanged(inner http.HandlerFunc) http.HandlerFunc {

@@ -26,7 +26,7 @@ func NewRouter(services ServiceContainer, ready func(ctx context.Context) error)
 		auth.NewAuthHandler(services.UserService),
 		user.NewUserHandler(services.UserService),
 		featureflag.NewFeatureFlagHandler(services.FeatureFlagService, services.UserService),
-		flagmetrics.NewHandler(services.MetricsStore, services.UserService),
+		flagmetrics.NewHandler(services.MetricsStore, services.FeatureFlagRepository, services.UserService),
 		contenthub.NewContenthubHandler(services.ContentHubService, services.UserService),
 		dashboard.NewDashboardHandler(),
 	}
