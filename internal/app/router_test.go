@@ -140,7 +140,7 @@ func testFeatureFlagLifecycle(t *testing.T, a api) {
 			t.Errorf("GET %s = %q, want checkout_v2", path, got)
 		}
 	}
-	if got := a.expect(http.StatusOK, sdk, "GET", "/featureflag/checkout/sdk/checkout_v2", ""); !strings.Contains(got, `"true"`) {
+	if got := a.expect(http.StatusOK, sdk, "GET", "/featureflag/checkout/sdk/checkout_v2", ""); !strings.Contains(got, `"status":true`) {
 		t.Errorf("SDK read = %q, want true", got)
 	}
 	if got := a.expect(http.StatusOK, service, "GET", "/featureflag/projects", ""); !strings.Contains(got, "checkout") {

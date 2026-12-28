@@ -244,7 +244,7 @@
 
         <div class="http-example">
           <h3>Leitura via rota SDK</h3>
-          <p>Devolve só o status avaliativo (<code>true</code>/<code>false</code> como string).</p>
+          <p>Devolve só o status avaliativo (<code>true</code>/<code>false</code> como booleano).</p>
           <div class="code">
             <div class="code__bar"><span>Request</span></div>
             <pre>curl -s http://localhost:3000/featureflag/checkout/sdk/rollout_50 \
@@ -253,7 +253,7 @@
           </div>
           <div class="code">
             <div class="code__bar"><span>Response 200</span></div>
-            <pre>{<span class="tok-key">"status"</span>: <span class="tok-str">"true"</span>}</pre>
+            <pre>{<span class="tok-key">"status"</span>: <span class="tok-key">true</span>}</pre>
           </div>
         </div>
 
