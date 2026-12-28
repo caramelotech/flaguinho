@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/caramelotech/flaguinho/internal/errorutils"
+	"github.com/caramelotech/flaguinho/internal/mongodb/mongodbtest"
 	"github.com/caramelotech/flaguinho/internal/strategy"
 	"github.com/golang/mock/gomock"
 	"github.com/google/uuid"
@@ -60,13 +61,15 @@ func TestFeatureflagService_CreateOrUpdate(t *testing.T) {
 			},
 			args: args{
 				behavior: func(ff Entity) {
-					created := ff
-					created.Version = 1
 					repository.EXPECT().GetFF(gomock.Any(), gomock.Any(), gomock.Any()).Return(Entity{}, errorutils.NewNotFoundError("featureflag"))
-					repository.EXPECT().CreateFF(gomock.Any(), gomock.Any(), created).Return(nil)
+					repository.EXPECT().CreateFF(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, _ string, created Entity) error {
+						if created.ID == uuid.Nil || created.Version != 1 {
+							t.Errorf("CreateFF() got = %+v, want a new id and version 1", created)
+						}
+						return nil
+					})
 				},
 				featureflag: Entity{
-					ID:       uuid.New(),
 					FlagName: "teste1",
 					Strategies: strategy.Strategy{
 						WithStrategy: true,
@@ -113,6 +116,95 @@ func TestFeatureflagService_CreateOrUpdate(t *testing.T) {
 			}
 		})
 	}
+}
+
+// racingRepository roda beforeSave uma vez, entre a leitura e a gravação do service.
+type racingRepository struct {
+	Adapter
+	beforeSave func()
+}
+
+func (r *racingRepository) SaveFFIfVersion(ctx context.Context, project string, input Entity, expectedVersion Version) error {
+	if race := r.beforeSave; race != nil {
+		r.beforeSave = nil
+		race()
+	}
+	return r.Adapter.SaveFFIfVersion(ctx, project, input, expectedVersion)
+}
+
+func onEveryRepository(t *testing.T, test func(t *testing.T, repository Adapter)) {
+	t.Run("jsonfile", func(t *testing.T) { test(t, jsonfileRepo(t)) })
+	t.Run("mongodb", func(t *testing.T) {
+		repository, err := NewMongoDBFeatureFlagRepository(mongodbtest.NewDatabase(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		test(t, repository)
+	})
+}
+
+// Cenário 008-37 da spec 008.
+func TestFeatureflagService_ForceDoesNotReuseVersion(t *testing.T) {
+	onEveryRepository(t, func(t *testing.T, repository Adapter) {
+		ctx := context.Background()
+		racing := &racingRepository{Adapter: repository}
+		service := NewFeatureflagService(racing, noopAuditor{})
+		created, err := service.CreateOrUpdate(ctx, "proj-a", Entity{FlagName: "flag", Active: true}, false, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		var edited Entity
+		racing.beforeSave = func() {
+			if edited, err = service.CreateOrUpdate(ctx, "proj-a", created, false, false); err != nil {
+				t.Fatal(err)
+			}
+		}
+		forced, err := service.CreateOrUpdate(ctx, "proj-a", Entity{FlagName: "flag"}, false, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if edited.Version != 2 || forced.Version != 3 {
+			t.Fatalf("versions = %d and %d, want 2 for the edit and 3 for the force", edited.Version, forced.Version)
+		}
+
+		var conflict *VersionConflictError
+		if _, err := service.CreateOrUpdate(ctx, "proj-a", edited, false, false); !errors.As(err, &conflict) {
+			t.Fatalf("edit read before the force = %v, want VersionConflictError", err)
+		}
+	})
+}
+
+func TestFeatureflagService_FlagDeletedDuringSave(t *testing.T) {
+	onEveryRepository(t, func(t *testing.T, repository Adapter) {
+		ctx := context.Background()
+		racing := &racingRepository{Adapter: repository}
+		service := NewFeatureflagService(racing, noopAuditor{})
+		created, err := service.CreateOrUpdate(ctx, "proj-a", Entity{FlagName: "flag"}, false, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		deleteFlag := func() {
+			if err := repository.DeleteFF(ctx, "proj-a", "flag"); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		racing.beforeSave = deleteFlag
+		var notFound *errorutils.NotFoundError
+		if _, err := service.CreateOrUpdate(ctx, "proj-a", created, false, false); !errors.As(err, &notFound) {
+			t.Fatalf("edit of a deleted flag = %v, want NotFoundError", err)
+		}
+
+		if _, err := service.CreateOrUpdate(ctx, "proj-a", Entity{FlagName: "flag"}, false, false); err != nil {
+			t.Fatal(err)
+		}
+		racing.beforeSave = deleteFlag
+		forced, err := service.CreateOrUpdate(ctx, "proj-a", Entity{FlagName: "flag"}, false, true)
+		if err != nil || forced.Version != 1 {
+			t.Fatalf("force on a deleted flag = %+v, %v; want it created with version 1", forced, err)
+		}
+	})
 }
 
 func TestFeatureflagService_GetFeatureFlag(t *testing.T) {

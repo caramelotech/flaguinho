@@ -303,6 +303,13 @@ func TestMongoDBRepository_SaveFFIfVersion(t *testing.T) {
 		t.Fatalf("saved = %+v, want active false version 2", saved)
 	}
 
+	recreated := saved
+	recreated.ID = uuid.New()
+	recreated.Version = 3
+	if err := repo.SaveFFIfVersion(ctx, "proj-a", recreated, 2); !errors.Is(err, ErrVersionMismatch) {
+		t.Fatalf("SaveFFIfVersion other id = %v, want ErrVersionMismatch", err)
+	}
+
 	stale := saved
 	stale.Active = true
 	stale.Version = 2
@@ -358,7 +365,6 @@ func TestMongoDBRepository_SaveFFIfVersionLegacy(t *testing.T) {
 	}
 
 	if _, err := db.Collection(collectionName.String()).InsertOne(ctx, bson.M{
-		"id":         uuid.New(),
 		"project":    "proj-a",
 		"flag_name":  "checkout_zero",
 		"active":     true,
@@ -368,10 +374,10 @@ func TestMongoDBRepository_SaveFFIfVersionLegacy(t *testing.T) {
 		t.Fatal(err)
 	}
 	zero := updated
-	zero.ID = uuid.New()
+	zero.ID = uuid.Nil
 	zero.FlagName = "checkout_zero"
 	if err := repo.SaveFFIfVersion(ctx, "proj-a", zero, 1); err != nil {
-		t.Fatalf("SaveFFIfVersion legacy version 0 = %v, want nil", err)
+		t.Fatalf("SaveFFIfVersion legacy version 0 without id = %v, want nil", err)
 	}
 }
 
@@ -451,7 +457,7 @@ func TestMongoDBRepository_DeleteFFIfVersionConcurrent(t *testing.T) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			errs[i] = repo.DeleteFFIfVersion(ctx, "proj-a", "checkout_v2", 1)
+			errs[i] = repo.DeleteFFIfVersion(ctx, "proj-a", "checkout_v2", flag.ID, 1)
 		}(i)
 	}
 	wg.Wait()
@@ -495,13 +501,16 @@ func TestMongoDBRepository_DeleteFFIfVersion(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := repo.DeleteFFIfVersion(ctx, "proj-a", "checkout_v2", 1); !errors.Is(err, ErrVersionMismatch) {
+	if err := repo.DeleteFFIfVersion(ctx, "proj-a", "checkout_v2", flag.ID, 1); !errors.Is(err, ErrVersionMismatch) {
 		t.Fatalf("DeleteFFIfVersion stale = %v, want ErrVersionMismatch", err)
+	}
+	if err := repo.DeleteFFIfVersion(ctx, "proj-a", "checkout_v2", uuid.New(), 2); !errors.Is(err, ErrVersionMismatch) {
+		t.Fatalf("DeleteFFIfVersion other id = %v, want ErrVersionMismatch", err)
 	}
 	if _, err := repo.GetFF(ctx, "proj-a", "checkout_v2"); err != nil {
 		t.Fatalf("flag missing after stale delete: %v", err)
 	}
-	if err := repo.DeleteFFIfVersion(ctx, "proj-a", "checkout_v2", 2); err != nil {
+	if err := repo.DeleteFFIfVersion(ctx, "proj-a", "checkout_v2", flag.ID, 2); err != nil {
 		t.Fatalf("DeleteFFIfVersion current = %v, want nil", err)
 	}
 	if _, err := repo.GetFF(ctx, "proj-a", "checkout_v2"); err == nil {
@@ -518,7 +527,7 @@ func TestMongoDBRepository_DeleteFFIfVersion(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.DeleteFFIfVersion(ctx, "proj-a", "legacy", 1); err != nil {
+	if err := repo.DeleteFFIfVersion(ctx, "proj-a", "legacy", id, 1); err != nil {
 		t.Fatalf("DeleteFFIfVersion legacy = %v, want nil", err)
 	}
 }

@@ -63,7 +63,8 @@
   const LAST_PROJECT_KEY = "ff_dashboard_last_project";
   const THEME_KEY = "ff_dashboard_theme";
   let editingFlagName = null;
-  let editingFlagVersion = null;
+  // Flag as last read from the server: its id and version go with the save.
+  let editingFlag = null;
   let editingUserEmail = null;
 
   function systemPrefersDark() {
@@ -145,6 +146,15 @@
   // session_id as an object map (session -> bool), not an array.
   function sessionKeys(strategy) {
     return Object.keys(strategy.session_id || {});
+  }
+
+  function flagValueDescription(flag) {
+    const strategy = flag.strategy || {};
+    const parts = [flag.active ? "Active" : "Inactive"];
+    if (strategy.percent > 0) parts.push(`${strategy.percent}% rollout`);
+    const sessions = sessionKeys(strategy);
+    if (sessions.length > 0) parts.push(`sessions ${sessions.join(", ")}`);
+    return parts.join(", ");
   }
 
   function strategyDescription(flag) {
@@ -236,17 +246,29 @@
     };
   }
 
+  // 409: the flag changed since it was read. 404: it was deleted.
+  function isStaleFlagError(err) {
+    return err.status === 409 || err.status === 404;
+  }
+
+  function flagErrorMessage(err, flagName) {
+    if (err.status === 404) {
+      return `Flag "${flagName}" was deleted by someone else. The list was reloaded.`;
+    }
+    return err.message;
+  }
+
   async function toggleFlag(flag) {
     try {
       await saveFlag({
         flag_name: flag.flag_name,
         active: !flag.active,
         strategy: toStrategyDtoPayload(flag.strategy),
-      }, flag.version);
+      }, flag);
       await loadFlags(state.project);
     } catch (e) {
-      alert(`Failed to update flag: ${e.message}`);
-      if (e.status === 409) {
+      alert(`Failed to update flag: ${flagErrorMessage(e, flag.flag_name)}`);
+      if (isStaleFlagError(e)) {
         await loadFlags(state.project);
       }
     }
@@ -259,12 +281,12 @@
       await fetchJSON(`/featureflag/${encodeURIComponent(state.project)}/${encodeURIComponent(flag.flag_name)}`, {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ version: flag.version }),
+        body: JSON.stringify({ id: flag.id, version: flag.version }),
       });
       await loadFlags(state.project);
     } catch (e) {
-      alert(`Failed to delete flag: ${e.message}`);
-      if (e.status === 409) {
+      alert(`Failed to delete flag: ${flagErrorMessage(e, flag.flag_name)}`);
+      if (isStaleFlagError(e)) {
         await loadFlags(state.project);
       }
     }
@@ -283,9 +305,11 @@
     };
   }
 
-  async function saveFlag(payload, version) {
-    if (version) {
-      payload.version = version;
+  // readFlag is the flag as read from the server; omit it to create one.
+  async function saveFlag(payload, readFlag) {
+    if (readFlag) {
+      payload.id = readFlag.id;
+      payload.version = readFlag.version;
     }
     await fetchJSON(`/featureflag/${encodeURIComponent(state.project)}`, {
       method: "PATCH",
@@ -304,7 +328,7 @@
 
   function openNewModal() {
     editingFlagName = null;
-    editingFlagVersion = null;
+    editingFlag = null;
     modalTitle.textContent = "New feature flag";
     flagForm.reset();
     flagNameInput.disabled = false;
@@ -315,7 +339,7 @@
 
   function openEditModal(flag) {
     editingFlagName = flag.flag_name;
-    editingFlagVersion = flag.version;
+    editingFlag = flag;
     modalTitle.textContent = `Edit "${flag.flag_name}"`;
     fillFlagForm(flag);
     flagNameInput.disabled = true;
@@ -323,11 +347,13 @@
     flagModal.classList.remove("hidden");
   }
 
-  function refreshEditModalAfterConflict() {
+  // Keeps what was typed and only moves to the current id and version, so the
+  // message must show the value that saving again would overwrite.
+  function refreshEditModalAfterConflict(err) {
     const current = state.flags.find((flag) => flag.flag_name === editingFlagName);
-    if (!current) return;
-    editingFlagVersion = current.version;
-    fillFlagForm(current);
+    if (!current) return flagErrorMessage(err, editingFlagName);
+    editingFlag = current;
+    return `Flag "${current.flag_name}" was changed by someone else. Current value: ${flagValueDescription(current)} (version ${current.version}). Your changes are still in the form: saving again will overwrite the current value.`;
   }
 
   function closeFlagModal() {
@@ -550,15 +576,16 @@
     };
 
     try {
-      await saveFlag(payload, editingFlagName ? editingFlagVersion : undefined);
+      await saveFlag(payload, editingFlag);
       closeFlagModal();
       await loadFlags(state.project);
     } catch (err) {
-      if (err.status === 409) {
+      let message = err.message;
+      if (isStaleFlagError(err)) {
         await loadFlags(state.project);
-        refreshEditModalAfterConflict();
+        message = refreshEditModalAfterConflict(err);
       }
-      formError.textContent = err.message;
+      formError.textContent = message;
       formError.classList.remove("hidden");
     }
   });

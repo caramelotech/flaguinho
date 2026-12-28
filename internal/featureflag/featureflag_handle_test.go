@@ -11,6 +11,7 @@ import (
 	"github.com/caramelotech/flaguinho/internal/env"
 	"github.com/caramelotech/flaguinho/internal/middlewares"
 	"github.com/golang/mock/gomock"
+	"github.com/google/uuid"
 )
 
 // fakeChecker is a minimal ProjectAccessChecker test double: project access
@@ -117,12 +118,12 @@ func TestRequireProjectAccess_WriteAndReadByKey(t *testing.T) {
 
 	control := gomock.NewController(t)
 	repo := NewMockFeatureFlagRepository(control)
+	flagID := uuid.New()
 	repo.EXPECT().GetFF(gomock.Any(), gomock.Any(), gomock.Any()).
-		Return(Entity{Version: 1}, nil).AnyTimes()
-	repo.EXPECT().SaveFF(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
+		Return(Entity{ID: flagID, Version: 1}, nil).AnyTimes()
 	repo.EXPECT().SaveFFIfVersion(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 	repo.EXPECT().DeleteFF(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
-	repo.EXPECT().DeleteFFIfVersion(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
+	repo.EXPECT().DeleteFFIfVersion(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 
 	service := NewFeatureflagService(repo, noopAuditor{})
 	checker := fakeChecker{allowed: map[string]bool{"checkout": true}}
@@ -147,10 +148,10 @@ func TestRequireProjectAccess_WriteAndReadByKey(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var req *http.Request
 			if tt.method == http.MethodPatch {
-				req = httptest.NewRequest(tt.method, tt.path, strings.NewReader(`{"flag_name":"some-flag","active":true,"version":1}`))
+				req = httptest.NewRequest(tt.method, tt.path, strings.NewReader(`{"flag_name":"some-flag","active":true,"id":"`+flagID.String()+`","version":1}`))
 				req.Header.Set("Content-Type", "application/json")
 			} else if tt.method == http.MethodDelete {
-				req = httptest.NewRequest(tt.method, tt.path, strings.NewReader(`{"version":1}`))
+				req = httptest.NewRequest(tt.method, tt.path, strings.NewReader(`{"id":"`+flagID.String()+`","version":1}`))
 				req.Header.Set("Content-Type", "application/json")
 			} else {
 				req = httptest.NewRequest(tt.method, tt.path, nil)

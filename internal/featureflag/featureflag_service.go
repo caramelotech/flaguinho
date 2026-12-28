@@ -7,6 +7,7 @@ import (
 
 	"github.com/caramelotech/flaguinho/internal/ctxlog"
 	"github.com/caramelotech/flaguinho/internal/errorutils"
+	"github.com/google/uuid"
 )
 
 const (
@@ -14,6 +15,9 @@ const (
 	actionUpdated = "updated"
 	actionDeleted = "deleted"
 )
+
+// maxSaveAttempts impede que uma flag muito disputada prenda a requisição.
+const maxSaveAttempts = 100
 
 type Service struct {
 	repository Adapter
@@ -24,10 +28,23 @@ func NewFeatureflagService(repository Adapter, auditor Auditor) *Service {
 	return &Service{repository: repository, auditor: auditor}
 }
 
-func (ff Service) CreateOrUpdate(ctx context.Context, project string, featureflag Entity, keepStrategy bool, force bool) (Entity, error) {
-	current, err := ff.repository.GetFF(ctx, project, featureflag.FlagName)
+// CreateOrUpdate relê e tenta de novo quando outra escrita entra entre a leitura
+// e a gravação. Sem force, a releitura recusa a edição que ficou velha.
+func (ff Service) CreateOrUpdate(ctx context.Context, project string, incoming Entity, keepStrategy bool, force bool) (Entity, error) {
+	for range maxSaveAttempts {
+		saved, err := ff.tryCreateOrUpdate(ctx, project, incoming, keepStrategy, force)
+		if errors.Is(err, ErrVersionMismatch) || errors.Is(err, ErrFlagExists) {
+			continue
+		}
+		return saved, err
+	}
+	return Entity{}, fmt.Errorf("feature flag %q kept changing during the save", incoming.FlagName)
+}
+
+func (ff Service) tryCreateOrUpdate(ctx context.Context, project string, incoming Entity, keepStrategy bool, force bool) (Entity, error) {
+	current, err := ff.repository.GetFF(ctx, project, incoming.FlagName)
 	if err == nil {
-		return ff.update(ctx, project, current, featureflag, keepStrategy, force)
+		return ff.update(ctx, project, current, incoming, keepStrategy, force)
 	}
 
 	var notFound *errorutils.NotFoundError
@@ -35,22 +52,16 @@ func (ff Service) CreateOrUpdate(ctx context.Context, project string, featurefla
 		return Entity{}, err
 	}
 
-	saved, err := ff.create(ctx, project, featureflag)
-	if err == nil {
-		return saved, nil
-	}
-	if !errors.Is(err, ErrFlagExists) {
+	// id ou version no body mostram que a intenção era atualizar: a flag foi
+	// apagada depois da leitura e não pode voltar por uma edição.
+	if !force && (incoming.ID != uuid.Nil || incoming.Version != 0) {
 		return Entity{}, err
 	}
-
-	current, err = ff.repository.GetFF(ctx, project, featureflag.FlagName)
-	if err != nil {
-		return Entity{}, err
-	}
-	return ff.update(ctx, project, current, featureflag, keepStrategy, force)
+	return ff.create(ctx, project, incoming)
 }
 
 func (ff Service) create(ctx context.Context, project string, featureflag Entity) (Entity, error) {
+	featureflag.ID = uuid.New()
 	featureflag.Version = 1
 	if err := ff.repository.CreateFF(ctx, project, featureflag); err != nil {
 		return Entity{}, err
@@ -62,24 +73,23 @@ func (ff Service) create(ctx context.Context, project string, featureflag Entity
 
 func (ff Service) update(ctx context.Context, project string, current, incoming Entity, keepStrategy bool, force bool) (Entity, error) {
 	current.Version = current.Version.Normalize()
-	if staleVersion(force, incoming.Version, current.Version) {
+	if !force && isStale(current, incoming.ID, incoming.Version) {
 		return current, &VersionConflictError{Current: current}
 	}
 
 	updated := applyUpdate(current, incoming, keepStrategy)
-	if err := ff.saveUpdated(ctx, project, updated, current.Version, force); err != nil {
-		return ff.conflictOrSaveError(ctx, project, updated.FlagName, force, err)
+	if err := ff.repository.SaveFFIfVersion(ctx, project, updated, current.Version); err != nil {
+		return Entity{}, fmt.Errorf("error on save in repository: %w", err)
 	}
 
 	ff.recordChange(ctx, actionUpdated, project, updated.FlagName)
 	return updated, nil
 }
 
-func staleVersion(force bool, incoming, current Version) bool {
-	if force {
-		return false
-	}
-	return incoming == 0 || incoming != current
+// isStale compara também o id, porque uma flag apagada e recriada com o mesmo
+// nome volta para a version 1.
+func isStale(current Entity, flagID uuid.UUID, version Version) bool {
+	return flagID != current.ID || version != current.Version
 }
 
 func applyUpdate(current, incoming Entity, keepStrategy bool) Entity {
@@ -91,38 +101,7 @@ func applyUpdate(current, incoming Entity, keepStrategy bool) Entity {
 	return current
 }
 
-func (ff Service) saveUpdated(ctx context.Context, project string, updated Entity, expected Version, force bool) error {
-	if force {
-		if err := ff.repository.SaveFF(ctx, project, updated); err != nil {
-			return fmt.Errorf("error on save in repository: %w", err)
-		}
-		return nil
-	}
-
-	if err := ff.repository.SaveFFIfVersion(ctx, project, updated, expected); err != nil {
-		if errors.Is(err, ErrVersionMismatch) {
-			return err
-		}
-		return fmt.Errorf("error on save in repository: %w", err)
-	}
-	return nil
-}
-
-func (ff Service) conflictOrSaveError(ctx context.Context, project, flagName string, force bool, err error) (Entity, error) {
-	if force || !errors.Is(err, ErrVersionMismatch) {
-		return Entity{}, err
-	}
-
-	current, getErr := ff.repository.GetFF(ctx, project, flagName)
-	if getErr != nil {
-		return Entity{}, getErr
-	}
-
-	current.Version = current.Version.Normalize()
-	return current, &VersionConflictError{Current: current}
-}
-
-func (ff Service) RemoveFeatureFlag(ctx context.Context, project, key string, version Version, force bool) error {
+func (ff Service) RemoveFeatureFlag(ctx context.Context, project, key string, flagID uuid.UUID, version Version, force bool) error {
 	current, err := ff.repository.GetFF(ctx, project, key)
 	if err != nil {
 		var notFound *errorutils.NotFoundError
@@ -133,11 +112,11 @@ func (ff Service) RemoveFeatureFlag(ctx context.Context, project, key string, ve
 	}
 
 	current.Version = current.Version.Normalize()
-	if staleVersion(force, version, current.Version) {
+	if !force && isStale(current, flagID, version) {
 		return &VersionConflictError{Current: current}
 	}
 
-	if err := ff.deleteCurrent(ctx, project, key, current.Version, force); err != nil {
+	if err := ff.deleteCurrent(ctx, project, key, current, force); err != nil {
 		return ff.conflictOrDeleteError(ctx, project, key, force, err)
 	}
 
@@ -145,11 +124,11 @@ func (ff Service) RemoveFeatureFlag(ctx context.Context, project, key string, ve
 	return nil
 }
 
-func (ff Service) deleteCurrent(ctx context.Context, project, key string, expected Version, force bool) error {
+func (ff Service) deleteCurrent(ctx context.Context, project, key string, current Entity, force bool) error {
 	if force {
 		return ff.repository.DeleteFF(ctx, project, key)
 	}
-	return ff.repository.DeleteFFIfVersion(ctx, project, key, expected)
+	return ff.repository.DeleteFFIfVersion(ctx, project, key, current.ID, current.Version)
 }
 
 func (ff Service) conflictOrDeleteError(ctx context.Context, project, key string, force bool, err error) error {

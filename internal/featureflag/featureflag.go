@@ -9,7 +9,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// ErrVersionMismatch indica que a version persistida já não é a esperada.
+// ErrVersionMismatch indica que o id ou a version persistida já não é a esperada.
 var ErrVersionMismatch = errors.New("feature flag version mismatch")
 
 // ErrFlagExists indica que a criação encontrou a flag já gravada.
@@ -35,7 +35,7 @@ type Entity struct {
 }
 
 // VersionConflictError carrega o registro atual quando a atualização parte de
-// uma version que já não é a persistida.
+// um id ou de uma version que já não é a persistida.
 type VersionConflictError struct {
 	Current Entity
 }

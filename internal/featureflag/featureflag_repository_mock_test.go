@@ -9,6 +9,7 @@ import (
 	reflect "reflect"
 
 	gomock "github.com/golang/mock/gomock"
+	uuid "github.com/google/uuid"
 )
 
 // MockFeatureFlagRepository is a mock of Adapter interface.
@@ -49,17 +50,17 @@ func (mr *MockFeatureFlagRepositoryMockRecorder) DeleteFF(ctx, project, key inte
 }
 
 // DeleteFFIfVersion mocks base method.
-func (m *MockFeatureFlagRepository) DeleteFFIfVersion(ctx context.Context, project, key string, expectedVersion Version) error {
+func (m *MockFeatureFlagRepository) DeleteFFIfVersion(ctx context.Context, project, key string, flagID uuid.UUID, expectedVersion Version) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "DeleteFFIfVersion", ctx, project, key, expectedVersion)
+	ret := m.ctrl.Call(m, "DeleteFFIfVersion", ctx, project, key, flagID, expectedVersion)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
 // DeleteFFIfVersion indicates an expected call of DeleteFFIfVersion.
-func (mr *MockFeatureFlagRepositoryMockRecorder) DeleteFFIfVersion(ctx, project, key, expectedVersion interface{}) *gomock.Call {
+func (mr *MockFeatureFlagRepositoryMockRecorder) DeleteFFIfVersion(ctx, project, key, flagID, expectedVersion interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteFFIfVersion", reflect.TypeOf((*MockFeatureFlagRepository)(nil).DeleteFFIfVersion), ctx, project, key, expectedVersion)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteFFIfVersion", reflect.TypeOf((*MockFeatureFlagRepository)(nil).DeleteFFIfVersion), ctx, project, key, flagID, expectedVersion)
 }
 
 // GetAllFF mocks base method.

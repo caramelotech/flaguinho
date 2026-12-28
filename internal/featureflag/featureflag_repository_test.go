@@ -12,6 +12,8 @@ import (
 	"github.com/google/uuid"
 )
 
+var legacyID = uuid.MustParse("7c9e6679-7425-40de-944b-e07fc1f90ae7")
+
 func jsonfileRepo(t *testing.T) *Repository {
 	t.Helper()
 	t.Chdir(t.TempDir())
@@ -54,6 +56,13 @@ func TestJSONFileRepository_SaveFFIfVersion(t *testing.T) {
 		t.Fatalf("saved = %+v, want active false version 2", saved)
 	}
 
+	recreated := saved
+	recreated.ID = uuid.New()
+	recreated.Version = 3
+	if err := repo.SaveFFIfVersion(ctx, "proj-a", recreated, 2); !errors.Is(err, ErrVersionMismatch) {
+		t.Fatalf("SaveFFIfVersion other id = %v, want ErrVersionMismatch", err)
+	}
+
 	stale := saved
 	stale.Active = true
 	stale.Version = 2
@@ -88,6 +97,7 @@ func TestJSONFileRepository_SaveFFIfVersionLegacy(t *testing.T) {
 	}
 
 	updated := sampleFlag("checkout_v2", 2)
+	updated.ID = legacyID
 	updated.Active = false
 	if err := repo.SaveFFIfVersion(context.Background(), "proj-a", updated, 1); err != nil {
 		t.Fatalf("SaveFFIfVersion legacy = %v, want nil", err)
@@ -147,14 +157,17 @@ func TestJSONFileRepository_DeleteFFIfVersion(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := repo.DeleteFFIfVersion(ctx, "proj-a", "checkout_v2", 2); !errors.Is(err, ErrVersionMismatch) {
+	if err := repo.DeleteFFIfVersion(ctx, "proj-a", "checkout_v2", flag.ID, 2); !errors.Is(err, ErrVersionMismatch) {
 		t.Fatalf("DeleteFFIfVersion stale = %v, want ErrVersionMismatch", err)
+	}
+	if err := repo.DeleteFFIfVersion(ctx, "proj-a", "checkout_v2", uuid.New(), 1); !errors.Is(err, ErrVersionMismatch) {
+		t.Fatalf("DeleteFFIfVersion other id = %v, want ErrVersionMismatch", err)
 	}
 	if _, err := repo.GetFF(ctx, "proj-a", "checkout_v2"); err != nil {
 		t.Fatalf("flag missing after stale delete: %v", err)
 	}
 
-	if err := repo.DeleteFFIfVersion(ctx, "proj-a", "checkout_v2", 1); err != nil {
+	if err := repo.DeleteFFIfVersion(ctx, "proj-a", "checkout_v2", flag.ID, 1); err != nil {
 		t.Fatalf("DeleteFFIfVersion current = %v, want nil", err)
 	}
 	if _, err := repo.GetFF(ctx, "proj-a", "checkout_v2"); err == nil {
@@ -176,7 +189,7 @@ func TestJSONFileRepository_DeleteFFIfVersionConcurrent(t *testing.T) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			errs[i] = repo.DeleteFFIfVersion(ctx, "proj-a", "checkout_v2", 1)
+			errs[i] = repo.DeleteFFIfVersion(ctx, "proj-a", "checkout_v2", flag.ID, 1)
 		}(i)
 	}
 	wg.Wait()
@@ -214,7 +227,7 @@ func TestJSONFileRepository_DeleteFFIfVersionLegacy(t *testing.T) {
 	if err := os.WriteFile(env.FilePath, []byte(content), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.DeleteFFIfVersion(context.Background(), "proj-a", "checkout_v2", 1); err != nil {
+	if err := repo.DeleteFFIfVersion(context.Background(), "proj-a", "checkout_v2", legacyID, 1); err != nil {
 		t.Fatalf("DeleteFFIfVersion legacy = %v, want nil", err)
 	}
 }

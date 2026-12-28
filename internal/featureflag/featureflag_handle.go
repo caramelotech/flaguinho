@@ -12,6 +12,7 @@ import (
 	"github.com/caramelotech/flaguinho/internal/ctxutils"
 	"github.com/caramelotech/flaguinho/internal/errorutils"
 	"github.com/caramelotech/flaguinho/internal/middlewares"
+	"github.com/google/uuid"
 )
 
 // ProjectAccessChecker decide se o usuário identificado por email pode
@@ -147,14 +148,14 @@ func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	version, err := deleteVersion(r)
+	flagID, version, err := deleteTarget(r)
 	if err != nil {
 		errorutils.WriteHTTP(w, r, err)
 		return
 	}
 
 	force := r.URL.Query().Get("force") == "true"
-	if err := h.service.RemoveFeatureFlag(ctx, project, key, version, force); err != nil {
+	if err := h.service.RemoveFeatureFlag(ctx, project, key, flagID, version, force); err != nil {
 		var conflict *VersionConflictError
 		if errors.As(err, &conflict) {
 			writeFlagJSON(w, http.StatusConflict, conflict.Current)
@@ -167,27 +168,29 @@ func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func deleteVersion(r *http.Request) (Version, error) {
+// deleteTarget lê do body o id e a version da flag que o cliente leu.
+func deleteTarget(r *http.Request) (uuid.UUID, Version, error) {
 	defer r.Body.Close()
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
-			return 0, err
+			return uuid.Nil, 0, err
 		}
-		return 0, errorutils.NewValidationError("error reading request body")
+		return uuid.Nil, 0, errorutils.NewValidationError("error reading request body")
 	}
 	if len(bytes.TrimSpace(body)) == 0 {
-		return 0, nil
+		return uuid.Nil, 0, nil
 	}
 
 	var payload struct {
-		Version int `json:"version"`
+		ID      uuid.UUID `json:"id"`
+		Version int       `json:"version"`
 	}
 	if err := json.Unmarshal(body, &payload); err != nil {
-		return 0, errorutils.NewValidationError("invalid JSON body")
+		return uuid.Nil, 0, errorutils.NewValidationError("invalid JSON body")
 	}
-	return Version(payload.Version), nil
+	return payload.ID, Version(payload.Version), nil
 }
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {

@@ -10,6 +10,7 @@ import (
 	"github.com/caramelotech/flaguinho/internal/env"
 	"github.com/caramelotech/flaguinho/internal/errorutils"
 	"github.com/caramelotech/flaguinho/internal/jsonfile"
+	"github.com/google/uuid"
 )
 
 type Repository struct {
@@ -106,17 +107,8 @@ func (fr *Repository) SaveFFIfVersion(ctx context.Context, project string, input
 		return err
 	}
 
-	flags, ok := store[project]
-	if !ok {
-		return errorutils.NewNotFoundError("featureflag")
-	}
-
-	current, ok := flags[input.FlagName]
-	if !ok {
-		return errorutils.NewNotFoundError("featureflag")
-	}
-
-	if current.Version.Normalize() != expectedVersion.Normalize() {
+	current, ok := store[project][input.FlagName]
+	if !ok || current.ID != input.ID || current.Version.Normalize() != expectedVersion.Normalize() {
 		return ErrVersionMismatch
 	}
 
@@ -187,7 +179,7 @@ func (fr *Repository) ListProjects(ctx context.Context) ([]string, error) {
 	return projects, nil
 }
 
-func (fr *Repository) DeleteFFIfVersion(ctx context.Context, project, key string, expectedVersion Version) error {
+func (fr *Repository) DeleteFFIfVersion(ctx context.Context, project, key string, flagID uuid.UUID, expectedVersion Version) error {
 	fr.mu.Lock()
 	defer fr.mu.Unlock()
 
@@ -206,7 +198,7 @@ func (fr *Repository) DeleteFFIfVersion(ctx context.Context, project, key string
 		return errorutils.NewNotFoundError("featureflag")
 	}
 
-	if current.Version.Normalize() != expectedVersion.Normalize() {
+	if current.ID != flagID || current.Version.Normalize() != expectedVersion.Normalize() {
 		return ErrVersionMismatch
 	}
 

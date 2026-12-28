@@ -134,7 +134,7 @@ func testFeatureFlagLifecycle(t *testing.T, a api) {
 
 	a.expect(http.StatusUnauthorized, anonymous, "PATCH", "/featureflag/checkout", flag)
 	a.expect(http.StatusUnauthorized, sdk, "PATCH", "/featureflag/checkout", flag)
-	a.expect(http.StatusOK, service, "PATCH", "/featureflag/checkout", flag)
+	id := flagID(t, a.expect(http.StatusOK, service, "PATCH", "/featureflag/checkout", flag))
 
 	for _, path := range []string{"/featureflag/checkout/all", "/v1/featureflag/checkout/all"} {
 		if got := a.expect(http.StatusOK, sdk, "GET", path, ""); !strings.Contains(got, "checkout_v2") {
@@ -148,7 +148,7 @@ func testFeatureFlagLifecycle(t *testing.T, a api) {
 		t.Errorf("projects = %q, want checkout", got)
 	}
 
-	a.expect(http.StatusNoContent, service, "DELETE", "/featureflag/checkout/checkout_v2", `{"version":1}`)
+	a.expect(http.StatusNoContent, service, "DELETE", "/featureflag/checkout/checkout_v2", `{"id":"`+id+`","version":1}`)
 	a.expect(http.StatusNotFound, service, "GET", "/featureflag/checkout/checkout_v2", "")
 }
 
@@ -207,7 +207,7 @@ func TestRouter_ServesSDKs(t *testing.T) { onEveryBackend(t, testServesSDKs) }
 func testServesSDKs(t *testing.T, a api) {
 	const vipContent = `{"tags":["a",{"b":1}],"title":"Oi"}`
 	service := token(serviceToken)
-	a.expect(http.StatusOK, service, "PATCH", "/featureflag/checkout", `{"flag_name":"checkout_v2","active":true}`)
+	id := flagID(t, a.expect(http.StatusOK, service, "PATCH", "/featureflag/checkout", `{"flag_name":"checkout_v2","active":true}`))
 	a.expect(http.StatusCreated, service, "PATCH", "/contenthub", `{"key":"banner","active":true,
 		"session_strategy":[{"session_id":"vip","response":`+vipContent+`},{"session_id":"default","response":"all"}],
 		"balancer_strategy":[{"weight":100,"response":"all"}]}`)
@@ -221,7 +221,7 @@ func testServesSDKs(t *testing.T, a api) {
 	eventually(t, "flag loaded", func() bool { return flags.GetFeatureFlag("checkout_v2").Val() })
 	eventually(t, "content loaded", func() bool { return contents.Content("banner", "vip").String() == vipContent })
 
-	a.expect(http.StatusNoContent, service, "DELETE", "/featureflag/checkout/checkout_v2", `{"version":1}`)
+	a.expect(http.StatusNoContent, service, "DELETE", "/featureflag/checkout/checkout_v2", `{"id":"`+id+`","version":1}`)
 	a.expect(http.StatusOK, service, "DELETE", "/contenthub/banner", "")
 
 	eventually(t, "deleted flag gone", func() bool { return !flags.GetFeatureFlag("checkout_v2").WithDefault(false) })
@@ -234,9 +234,9 @@ func TestRouter_StaleFlagUpdateConflictsOnEveryBackend(t *testing.T) {
 
 func testStaleFlagUpdateConflicts(t *testing.T, a api) {
 	service := token(serviceToken)
-	a.expect(http.StatusOK, service, "PATCH", "/featureflag/checkout", `{"flag_name":"checkout_v2","active":true}`)
-	a.expect(http.StatusOK, service, "PATCH", "/featureflag/checkout", `{"flag_name":"checkout_v2","active":false,"version":1}`)
-	body := a.expect(http.StatusConflict, service, "PATCH", "/featureflag/checkout", `{"flag_name":"checkout_v2","active":true,"version":1}`)
+	id := flagID(t, a.expect(http.StatusOK, service, "PATCH", "/featureflag/checkout", `{"flag_name":"checkout_v2","active":true}`))
+	a.expect(http.StatusOK, service, "PATCH", "/featureflag/checkout", `{"flag_name":"checkout_v2","active":false,"id":"`+id+`","version":1}`)
+	body := a.expect(http.StatusConflict, service, "PATCH", "/featureflag/checkout", `{"flag_name":"checkout_v2","active":true,"id":"`+id+`","version":1}`)
 	var current struct {
 		Active  bool `json:"active"`
 		Version int  `json:"version"`
@@ -247,17 +247,53 @@ func testStaleFlagUpdateConflicts(t *testing.T, a api) {
 	}
 }
 
+func flagID(t *testing.T, content string) string {
+	t.Helper()
+	var flag struct {
+		ID string `json:"id"`
+	}
+	decode(t, content, &flag)
+	return flag.ID
+}
+
+func TestRouter_DeletedFlagRejectsOldEditOnEveryBackend(t *testing.T) {
+	onEveryBackend(t, testDeletedFlagRejectsOldEdit)
+}
+
+func testDeletedFlagRejectsOldEdit(t *testing.T, a api) {
+	const create = `{"flag_name":"checkout_v2","active":true}`
+	service := token(serviceToken)
+	id := flagID(t, a.expect(http.StatusOK, service, "PATCH", "/featureflag/checkout", create))
+	oldEdit := `{"flag_name":"checkout_v2","active":false,"id":"` + id + `","version":1}`
+	oldDelete := `{"id":"` + id + `","version":1}`
+	a.expect(http.StatusNoContent, service, "DELETE", "/featureflag/checkout/checkout_v2", oldDelete)
+
+	a.expect(http.StatusNotFound, service, "PATCH", "/featureflag/checkout", oldEdit)
+	a.expect(http.StatusNotFound, service, "GET", "/featureflag/checkout/checkout_v2", "")
+
+	newID := flagID(t, a.expect(http.StatusOK, service, "PATCH", "/featureflag/checkout", create))
+	for _, conflict := range []string{
+		a.expect(http.StatusConflict, service, "PATCH", "/featureflag/checkout", oldEdit),
+		a.expect(http.StatusConflict, service, "DELETE", "/featureflag/checkout/checkout_v2", oldDelete),
+	} {
+		if got := flagID(t, conflict); got != newID {
+			t.Errorf("409 id = %s, want the recreated flag %s", got, newID)
+		}
+	}
+	a.expect(http.StatusBadRequest, service, "PATCH", "/featureflag/checkout", `{"flag_name":"checkout_v2","id":"not-a-uuid","version":1}`)
+}
+
 func TestRouter_ConcurrentFlagUpdates(t *testing.T) {
 	onEveryBackend(t, testConcurrentFlagUpdates)
 }
 
 func testConcurrentFlagUpdates(t *testing.T, a api) {
 	service := token(serviceToken)
-	a.expect(http.StatusOK, service, "PATCH", "/featureflag/checkout", `{"flag_name":"checkout_v2","active":true}`)
+	id := flagID(t, a.expect(http.StatusOK, service, "PATCH", "/featureflag/checkout", `{"flag_name":"checkout_v2","active":true}`))
 
 	payloads := []string{
-		`{"flag_name":"checkout_v2","active":false,"version":1}`,
-		`{"flag_name":"checkout_v2","active":true,"version":1}`,
+		`{"flag_name":"checkout_v2","active":false,"id":"` + id + `","version":1}`,
+		`{"flag_name":"checkout_v2","active":true,"id":"` + id + `","version":1}`,
 	}
 	statuses := make([]int, len(payloads))
 	bodies := make([]string, len(payloads))
@@ -343,7 +379,7 @@ func TestRouter_ConcurrentFlagDeletes(t *testing.T) {
 
 func testConcurrentFlagDeletes(t *testing.T, a api) {
 	service := token(serviceToken)
-	a.expect(http.StatusOK, service, "PATCH", "/featureflag/checkout", `{"flag_name":"checkout_v2","active":true}`)
+	id := flagID(t, a.expect(http.StatusOK, service, "PATCH", "/featureflag/checkout", `{"flag_name":"checkout_v2","active":true}`))
 
 	statuses := make([]int, 2)
 	errs := make([]error, 2)
@@ -352,7 +388,7 @@ func testConcurrentFlagDeletes(t *testing.T, a api) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			request, err := http.NewRequest(http.MethodDelete, a.server.URL+"/featureflag/checkout/checkout_v2", strings.NewReader(`{"version":1}`))
+			request, err := http.NewRequest(http.MethodDelete, a.server.URL+"/featureflag/checkout/checkout_v2", strings.NewReader(`{"id":"`+id+`","version":1}`))
 			if err != nil {
 				errs[i] = err
 				return

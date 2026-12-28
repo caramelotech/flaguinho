@@ -80,7 +80,7 @@
             <tbody>
               <tr>
                 <td><code>PATCH /featureflag/{project}</code></td>
-                <td>Cria/atualiza uma flag. A atualização envia <code>version</code> no JSON</td>
+                <td>Cria/atualiza uma flag. A atualização envia <code>id</code> e <code>version</code> no JSON</td>
                 <td>SERVICE_CLIENT ou login</td>
               </tr>
               <tr>
@@ -100,7 +100,7 @@
               </tr>
               <tr>
                 <td><code>DELETE /featureflag/{project}/{key}</code></td>
-                <td>Remove uma flag. Envia <code>version</code> no JSON</td>
+                <td>Remove uma flag. Envia <code>id</code> e <code>version</code> no JSON</td>
                 <td>SERVICE_CLIENT ou login</td>
               </tr>
             </tbody>
@@ -116,7 +116,7 @@
 
         <div class="http-example">
           <h3>Criar (circuit breaker)</h3>
-          <p>Flag simples on/off, sem strategy. A criação não pede <code>version</code> e grava <code>version</code> 1.</p>
+          <p>Flag simples on/off, sem strategy. A criação não pede <code>id</code> nem <code>version</code> e grava <code>version</code> 1.</p>
           <div class="code">
             <div class="code__bar"><span>Request</span></div>
             <pre>curl -i -X PATCH http://localhost:3000/featureflag/checkout \
@@ -164,6 +164,7 @@
             <div class="code__bar"><span>Response 200</span></div>
             <pre><span class="tok-cm">HTTP/1.1 200 OK</span>
 {
+  <span class="tok-key">"id"</span>: <span class="tok-str">"b2c3d4e5-f6a7-8901-bcde-f12345678901"</span>,
   <span class="tok-key">"flag_name"</span>: <span class="tok-str">"rollout_50"</span>,
   <span class="tok-key">"active"</span>: <span class="tok-key">true</span>,
   <span class="tok-key">"version"</span>: 1
@@ -191,6 +192,7 @@
             <div class="code__bar"><span>Response 200</span></div>
             <pre><span class="tok-cm">HTTP/1.1 200 OK</span>
 {
+  <span class="tok-key">"id"</span>: <span class="tok-str">"c3d4e5f6-a7b8-9012-cdef-123456789012"</span>,
   <span class="tok-key">"flag_name"</span>: <span class="tok-str">"beta_users"</span>,
   <span class="tok-key">"active"</span>: <span class="tok-key">true</span>,
   <span class="tok-key">"version"</span>: 1
@@ -203,7 +205,7 @@
           <p>
             Com <code>active: false</code> a flag fica desligada para todas as sessões, mesmo com <code>strategy</code>.
             Sem o campo <code>strategy</code>, a configuração atual é mantida para quando você religar. Para removê-la,
-            envie <code>"strategy": {}</code>. A atualização envia <code>version</code> no JSON com a <code>version</code> lida.
+            envie <code>"strategy": {}</code>. A atualização envia no JSON o <code>id</code> e a <code>version</code> lidos.
           </p>
           <div class="code">
             <div class="code__bar"><span>Request</span></div>
@@ -213,12 +215,14 @@
   -d '{
     <span class="tok-key">"flag_name"</span>: <span class="tok-str">"rollout_50"</span>,
     <span class="tok-key">"active"</span>: <span class="tok-key">false</span>,
+    <span class="tok-key">"id"</span>: <span class="tok-str">"b2c3d4e5-f6a7-8901-bcde-f12345678901"</span>,
     <span class="tok-key">"version"</span>: 1
   }'</pre>
           </div>
           <div class="code">
             <div class="code__bar"><span>Response 200</span></div>
             <pre>{
+  <span class="tok-key">"id"</span>: <span class="tok-str">"b2c3d4e5-f6a7-8901-bcde-f12345678901"</span>,
   <span class="tok-key">"flag_name"</span>: <span class="tok-str">"rollout_50"</span>,
   <span class="tok-key">"active"</span>: <span class="tok-key">false</span>,
   <span class="tok-key">"version"</span>: 2
@@ -229,12 +233,14 @@
         <div class="http-example">
           <h3>Atualização desatualizada</h3>
           <p>
-            Se <code>version</code> falta no JSON ou já ficou velha,
-            a API responde <code>409</code> com o registro como está no banco.
+            Se <code>id</code> ou <code>version</code> falta no JSON, se a <code>version</code> já ficou velha ou se a flag
+            foi apagada e recriada (o <code>id</code> muda), a API responde <code>409</code> com o registro como está no
+            banco. Se a flag foi apagada, responde <code>404</code> e não a recria.
           </p>
           <div class="code">
             <div class="code__bar"><span>Response 409</span></div>
             <pre>{
+  <span class="tok-key">"id"</span>: <span class="tok-str">"b2c3d4e5-f6a7-8901-bcde-f12345678901"</span>,
   <span class="tok-key">"flag_name"</span>: <span class="tok-str">"rollout_50"</span>,
   <span class="tok-key">"active"</span>: <span class="tok-key">false</span>,
   <span class="tok-key">"version"</span>: 2
@@ -244,7 +250,7 @@
 
         <div class="http-example">
           <h3>Gravar sem a regra de versão</h3>
-          <p><code>PATCH /featureflag/{project}?force=true</code> grava mesmo com <code>version</code> ausente ou velha. A <code>version</code> também sobe.</p>
+          <p><code>PATCH /featureflag/{project}?force=true</code> grava sem comparar <code>id</code> e <code>version</code>. A <code>version</code> também sobe.</p>
           <div class="code">
             <div class="code__bar"><span>Request</span></div>
             <pre>curl -i -X PATCH <span class="tok-str">"http://localhost:3000/featureflag/checkout?force=true"</span> \
@@ -258,6 +264,7 @@
           <div class="code">
             <div class="code__bar"><span>Response 200</span></div>
             <pre>{
+  <span class="tok-key">"id"</span>: <span class="tok-str">"b2c3d4e5-f6a7-8901-bcde-f12345678901"</span>,
   <span class="tok-key">"flag_name"</span>: <span class="tok-str">"rollout_50"</span>,
   <span class="tok-key">"active"</span>: <span class="tok-key">false</span>,
   <span class="tok-key">"version"</span>: 3
@@ -280,6 +287,7 @@
           <div class="code">
             <div class="code__bar"><span>Response 200</span></div>
             <pre>{
+  <span class="tok-key">"id"</span>: <span class="tok-str">"a1b2c3d4-e5f6-7890-abcd-ef1234567890"</span>,
   <span class="tok-key">"project"</span>: <span class="tok-str">"checkout"</span>,
   <span class="tok-key">"flag_name"</span>: <span class="tok-str">"checkout_v2"</span>,
   <span class="tok-key">"active"</span>: <span class="tok-key">true</span>,
@@ -300,6 +308,7 @@
           <div class="code">
             <div class="code__bar"><span>Response 200</span></div>
             <pre>{
+  <span class="tok-key">"id"</span>: <span class="tok-str">"c3d4e5f6-a7b8-9012-cdef-123456789012"</span>,
   <span class="tok-key">"project"</span>: <span class="tok-str">"checkout"</span>,
   <span class="tok-key">"flag_name"</span>: <span class="tok-str">"beta_users"</span>,
   <span class="tok-key">"active"</span>: <span class="tok-key">true</span>,
@@ -372,13 +381,14 @@
 
         <div class="http-example">
           <h3>Remover uma flag</h3>
-          <p>A exclusão envia a <code>version</code> lida. <code>DELETE /featureflag/{project}/{key}?force=true</code> apaga sem comparar <code>version</code>.</p>
+          <p>A exclusão envia o <code>id</code> e a <code>version</code> lidos. <code>DELETE /featureflag/{project}/{key}?force=true</code> apaga sem comparar <code>id</code> e <code>version</code>.</p>
           <div class="code">
             <div class="code__bar"><span>Request</span></div>
             <pre>curl -i -X DELETE http://localhost:3000/featureflag/checkout/beta_users \
   -H <span class="tok-str">"Content-Type: application/json"</span> \
   -H <span class="tok-str">"Authorization: service"</span> \
   -d '{
+    <span class="tok-key">"id"</span>: <span class="tok-str">"c3d4e5f6-a7b8-9012-cdef-123456789012"</span>,
     <span class="tok-key">"version"</span>: 1
   }'</pre>
           </div>
@@ -396,7 +406,7 @@
           </div>
           <div class="code">
             <div class="code__bar"><span>Response 409</span></div>
-            <pre><span class="tok-cm"># PATCH ou DELETE com version ausente ou velha; o body traz o registro atual</span></pre>
+            <pre><span class="tok-cm"># PATCH ou DELETE com id ou version ausente ou velho; o body traz o registro atual</span></pre>
           </div>
           <div class="code">
             <div class="code__bar"><span>Response 401 / 403</span></div>

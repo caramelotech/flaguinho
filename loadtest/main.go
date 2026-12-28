@@ -177,24 +177,24 @@ func saveFlag(name string, active bool) error {
 	}
 	defer getResponse.Body.Close()
 
-	var version int
+	var current struct {
+		ID      string `json:"id"`
+		Version int    `json:"version"`
+	}
 	switch getResponse.StatusCode {
 	case http.StatusOK:
-		var current struct {
-			Version int `json:"version"`
-		}
 		if err := json.NewDecoder(getResponse.Body).Decode(&current); err != nil {
 			return err
 		}
-		version = current.Version
 	case http.StatusNotFound:
 	default:
 		return fmt.Errorf("status %s", getResponse.Status)
 	}
 
 	payload := map[string]any{"flag_name": name, "description": "teste de carga", "active": active}
-	if version > 0 {
-		payload["version"] = version
+	if current.Version > 0 {
+		payload["id"] = current.ID
+		payload["version"] = current.Version
 	}
 	body, err := json.Marshal(payload)
 	if err != nil {

@@ -10,6 +10,7 @@ import (
 )
 
 type Dto struct {
+	ID         uuid.UUID             `json:"id"`
 	Project    string                `json:"project"`
 	FlagName   string                `json:"flag_name"`
 	Active     bool                  `json:"active"`
@@ -35,7 +36,7 @@ func ToDomain(project string, input Dto) (Entity, error) {
 	}
 
 	return Entity{
-		ID:         uuid.New(),
+		ID:         input.ID,
 		Project:    project,
 		FlagName:   input.FlagName,
 		Strategies: strategies,
@@ -48,6 +49,7 @@ func ToDomain(project string, input Dto) (Entity, error) {
 func DtoFromDomain(ff Entity) Dto {
 	strategies := strategy.StrategyFromDomain(ff.Strategies)
 	return Dto{
+		ID:         ff.ID,
 		Project:    ff.Project,
 		FlagName:   ff.FlagName,
 		Active:     ff.Active,

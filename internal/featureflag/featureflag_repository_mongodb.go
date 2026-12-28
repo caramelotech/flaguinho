@@ -8,6 +8,7 @@ import (
 
 	"github.com/caramelotech/flaguinho/internal/errorutils"
 	"github.com/caramelotech/flaguinho/internal/mongodb"
+	"github.com/google/uuid"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
@@ -77,21 +78,29 @@ func (mr *MongoDBRepository) CreateFF(ctx context.Context, project string, input
 	return err
 }
 
+// unchangedFilter casa a flag só enquanto ela tem o id e a version lidos. Em
+// documento antigo o campo pode faltar, e null no $in também casa campo ausente.
+func unchangedFilter(project, name string, flagID uuid.UUID, expectedVersion Version) bson.M {
+	filter := bson.M{
+		projectIndexModel.String():  project,
+		flagNameIndexModel.String(): name,
+		id:                          flagID,
+		version:                     expectedVersion.Normalize(),
+	}
+	if flagID == uuid.Nil {
+		filter[id] = bson.M{"$in": bson.A{uuid.Nil, nil}}
+	}
+	if expectedVersion.Normalize() == 1 {
+		filter[version] = bson.M{"$in": bson.A{1, 0, nil}}
+	}
+	return filter
+}
+
 func (mr *MongoDBRepository) SaveFFIfVersion(ctx context.Context, project string, input Entity, expectedVersion Version) error {
 	ctx, cancel := context.WithTimeout(ctx, mr.timeout)
 	defer cancel()
 
-	expectedVersion = expectedVersion.Normalize()
-	filter := bson.M{projectIndexModel.String(): project, flagNameIndexModel.String(): input.FlagName}
-	if expectedVersion == 1 {
-		filter["$or"] = []bson.M{
-			{version: 1},
-			{version: bson.M{"$exists": false}},
-			{version: 0},
-		}
-	} else {
-		filter[version] = expectedVersion
-	}
+	filter := unchangedFilter(project, input.FlagName, input.ID, expectedVersion)
 
 	update := bson.M{
 		"$set": bson.M{
@@ -183,21 +192,11 @@ func (mr *MongoDBRepository) ListProjects(ctx context.Context) ([]string, error)
 	return projects, nil
 }
 
-func (mr *MongoDBRepository) DeleteFFIfVersion(ctx context.Context, project, key string, expectedVersion Version) error {
+func (mr *MongoDBRepository) DeleteFFIfVersion(ctx context.Context, project, key string, flagID uuid.UUID, expectedVersion Version) error {
 	ctx, cancel := context.WithTimeout(ctx, mr.timeout)
 	defer cancel()
 
-	expectedVersion = expectedVersion.Normalize()
-	filter := bson.M{projectIndexModel.String(): project, flagNameIndexModel.String(): key}
-	if expectedVersion == 1 {
-		filter["$or"] = []bson.M{
-			{version: 1},
-			{version: bson.M{"$exists": false}},
-			{version: 0},
-		}
-	} else {
-		filter[version] = expectedVersion
-	}
+	filter := unchangedFilter(project, key, flagID, expectedVersion)
 
 	result, err := mr.collection.DeleteOne(ctx, filter)
 	if err != nil {

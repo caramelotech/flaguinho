@@ -59,12 +59,23 @@ func (a api) sessionCookie() string {
 	return ""
 }
 
-func createCheckoutFlag(t *testing.T, a api) {
+const legacyFlagID = "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+
+// createCheckoutFlag cria checkout_v2 ligada e devolve o id dela.
+func createCheckoutFlag(t *testing.T, a api) string {
 	t.Helper()
 	status, body := a.do(token(serviceToken), "PATCH", "/featureflag/checkout", `{"flag_name":"checkout_v2","active":true}`, nil)
 	if status != http.StatusOK {
 		t.Fatalf("create checkout_v2 = %d %q, want 200", status, body)
 	}
+	return decodeFlag(t, body)["id"].(string)
+}
+
+// recreateCheckoutFlag apaga e recria checkout_v2 e devolve o id novo.
+func recreateCheckoutFlag(t *testing.T, a api) string {
+	t.Helper()
+	a.expect(http.StatusNoContent, token(serviceToken), "DELETE", "/featureflag/checkout/checkout_v2?force=true", "")
+	return createCheckoutFlag(t, a)
 }
 
 func writeLegacyCheckoutFlag(t *testing.T) {
@@ -72,7 +83,7 @@ func writeLegacyCheckoutFlag(t *testing.T) {
 	content := `{
   "checkout": {
     "checkout_v2": {
-      "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "id": "` + legacyFlagID + `",
       "project": "checkout",
       "flag_name": "checkout_v2",
       "strategy": {"with_strategy": false, "session_id": {}, "percent": 0, "qtd_call": 0},
@@ -124,8 +135,8 @@ func TestSpec008_01_CreateWithoutVersionWritesVersion1(t *testing.T) {
 
 func TestSpec008_02_UpdateWithCurrentVersionIncrementsVersion(t *testing.T) {
 	a := jsonfileAPI(t)
-	createCheckoutFlag(t, a)
-	status, body := a.do(token(serviceToken), "PATCH", "/featureflag/checkout", `{"flag_name":"checkout_v2","active":false,"version":1}`, nil)
+	id := createCheckoutFlag(t, a)
+	status, body := a.do(token(serviceToken), "PATCH", "/featureflag/checkout", `{"flag_name":"checkout_v2","active":false,"id":"`+id+`","version":1}`, nil)
 	if status != http.StatusOK {
 		t.Fatalf("008-02 PATCH = %d %q, want 200", status, body)
 	}
@@ -141,11 +152,11 @@ func TestSpec008_02_UpdateWithCurrentVersionIncrementsVersion(t *testing.T) {
 
 func TestSpec008_03_StaleVersionReturns409WithCurrentRecord(t *testing.T) {
 	a := jsonfileAPI(t)
-	createCheckoutFlag(t, a)
-	if status, body := a.do(token(serviceToken), "PATCH", "/featureflag/checkout", `{"flag_name":"checkout_v2","active":false,"version":1}`, nil); status != http.StatusOK {
+	id := createCheckoutFlag(t, a)
+	if status, body := a.do(token(serviceToken), "PATCH", "/featureflag/checkout", `{"flag_name":"checkout_v2","active":false,"id":"`+id+`","version":1}`, nil); status != http.StatusOK {
 		t.Fatalf("008-03 Ana PATCH = %d %q, want 200", status, body)
 	}
-	status, body := a.do(token(serviceToken), "PATCH", "/featureflag/checkout", `{"flag_name":"checkout_v2","active":true,"version":1}`, nil)
+	status, body := a.do(token(serviceToken), "PATCH", "/featureflag/checkout", `{"flag_name":"checkout_v2","active":true,"id":"`+id+`","version":1}`, nil)
 	if status != http.StatusConflict {
 		t.Fatalf("008-03 Bruno PATCH = %d %q, want 409", status, body)
 	}
@@ -161,11 +172,11 @@ func TestSpec008_03_StaleVersionReturns409WithCurrentRecord(t *testing.T) {
 
 func TestSpec008_04_ForceWritesDespiteStaleVersion(t *testing.T) {
 	a := jsonfileAPI(t)
-	createCheckoutFlag(t, a)
-	if status, body := a.do(token(serviceToken), "PATCH", "/featureflag/checkout", `{"flag_name":"checkout_v2","active":true,"version":1}`, nil); status != http.StatusOK {
+	id := createCheckoutFlag(t, a)
+	if status, body := a.do(token(serviceToken), "PATCH", "/featureflag/checkout", `{"flag_name":"checkout_v2","active":true,"id":"`+id+`","version":1}`, nil); status != http.StatusOK {
 		t.Fatalf("008-04 setup PATCH = %d %q, want 200", status, body)
 	}
-	status, body := a.do(token(serviceToken), "PATCH", "/featureflag/checkout?force=true", `{"flag_name":"checkout_v2","active":false,"version":1}`, nil)
+	status, body := a.do(token(serviceToken), "PATCH", "/featureflag/checkout?force=true", `{"flag_name":"checkout_v2","active":false,"id":"`+id+`","version":1}`, nil)
 	if status != http.StatusOK {
 		t.Fatalf("008-04 PATCH = %d %q, want 200", status, body)
 	}
@@ -192,23 +203,23 @@ func TestSpec008_05_ListReturnsVersion(t *testing.T) {
 	}
 }
 
-func TestSpec008_06_GetByKeyReturnsVersion(t *testing.T) {
+func TestSpec008_06_GetByKeyReturnsIDAndVersion(t *testing.T) {
 	a := jsonfileAPI(t)
-	createCheckoutFlag(t, a)
+	id := createCheckoutFlag(t, a)
 	status, body := a.do(token(serviceToken), "GET", "/featureflag/checkout/checkout_v2", "", nil)
 	if status != http.StatusOK {
 		t.Fatalf("008-06 GET = %d %q, want 200", status, body)
 	}
 	flag := decodeFlag(t, body)
-	if flag["flag_name"] != "checkout_v2" || flag["version"] != float64(1) {
-		t.Fatalf("008-06 body = %s, want flag_name checkout_v2 and version 1", body)
+	if flag["flag_name"] != "checkout_v2" || flag["id"] != id || flag["version"] != float64(1) {
+		t.Fatalf("008-06 body = %s, want flag_name checkout_v2, id %s and version 1", body, id)
 	}
 }
 
 func TestSpec008_07_LegacyDocumentAcceptsVersion1(t *testing.T) {
 	a := jsonfileAPI(t)
 	writeLegacyCheckoutFlag(t)
-	status, body := a.do(token(serviceToken), "PATCH", "/featureflag/checkout", `{"flag_name":"checkout_v2","active":false,"version":1}`, nil)
+	status, body := a.do(token(serviceToken), "PATCH", "/featureflag/checkout", `{"flag_name":"checkout_v2","active":false,"id":"`+legacyFlagID+`","version":1}`, nil)
 	if status != http.StatusOK {
 		t.Fatalf("008-07 PATCH = %d %q, want 200", status, body)
 	}
@@ -223,8 +234,8 @@ func TestSpec008_07_LegacyDocumentAcceptsVersion1(t *testing.T) {
 
 func TestSpec008_26_DeleteWithCurrentVersionReturns204(t *testing.T) {
 	a := jsonfileAPI(t)
-	createCheckoutFlag(t, a)
-	status, body := a.do(token(serviceToken), "DELETE", "/featureflag/checkout/checkout_v2", `{"version":1}`, nil)
+	id := createCheckoutFlag(t, a)
+	status, body := a.do(token(serviceToken), "DELETE", "/featureflag/checkout/checkout_v2", `{"id":"`+id+`","version":1}`, nil)
 	if status != http.StatusNoContent {
 		t.Fatalf("008-26 DELETE = %d %q, want 204", status, body)
 	}
@@ -233,11 +244,11 @@ func TestSpec008_26_DeleteWithCurrentVersionReturns204(t *testing.T) {
 
 func TestSpec008_27_DeleteWithStaleVersionReturns409(t *testing.T) {
 	a := jsonfileAPI(t)
-	createCheckoutFlag(t, a)
-	if status, body := a.do(token(serviceToken), "PATCH", "/featureflag/checkout", `{"flag_name":"checkout_v2","active":false,"version":1}`, nil); status != http.StatusOK {
+	id := createCheckoutFlag(t, a)
+	if status, body := a.do(token(serviceToken), "PATCH", "/featureflag/checkout", `{"flag_name":"checkout_v2","active":false,"id":"`+id+`","version":1}`, nil); status != http.StatusOK {
 		t.Fatalf("008-27 Ana PATCH = %d %q, want 200", status, body)
 	}
-	status, body := a.do(token(serviceToken), "DELETE", "/featureflag/checkout/checkout_v2", `{"version":1}`, nil)
+	status, body := a.do(token(serviceToken), "DELETE", "/featureflag/checkout/checkout_v2", `{"id":"`+id+`","version":1}`, nil)
 	if status != http.StatusConflict {
 		t.Fatalf("008-27 Bruno DELETE = %d %q, want 409", status, body)
 	}
@@ -270,8 +281,8 @@ func TestSpec008_28_DeleteWithoutVersionReturns409(t *testing.T) {
 
 func TestSpec008_29_DeleteWithForceIgnoresVersion(t *testing.T) {
 	a := jsonfileAPI(t)
-	createCheckoutFlag(t, a)
-	if status, body := a.do(token(serviceToken), "PATCH", "/featureflag/checkout", `{"flag_name":"checkout_v2","active":true,"version":1}`, nil); status != http.StatusOK {
+	id := createCheckoutFlag(t, a)
+	if status, body := a.do(token(serviceToken), "PATCH", "/featureflag/checkout", `{"flag_name":"checkout_v2","active":true,"id":"`+id+`","version":1}`, nil); status != http.StatusOK {
 		t.Fatalf("008-29 setup PATCH = %d %q, want 200", status, body)
 	}
 	status, body := a.do(token(serviceToken), "DELETE", "/featureflag/checkout/checkout_v2?force=true", "", nil)
@@ -284,7 +295,7 @@ func TestSpec008_29_DeleteWithForceIgnoresVersion(t *testing.T) {
 func TestSpec008_30_LegacyDocumentAcceptsDeleteVersion1(t *testing.T) {
 	a := jsonfileAPI(t)
 	writeLegacyCheckoutFlag(t)
-	status, body := a.do(token(serviceToken), "DELETE", "/featureflag/checkout/checkout_v2", `{"version":1}`, nil)
+	status, body := a.do(token(serviceToken), "DELETE", "/featureflag/checkout/checkout_v2", `{"id":"`+legacyFlagID+`","version":1}`, nil)
 	if status != http.StatusNoContent {
 		t.Fatalf("008-30 DELETE = %d %q, want 204", status, body)
 	}
@@ -300,8 +311,8 @@ func TestSpec008_31_DashboardDeleteSendsVersion(t *testing.T) {
 			break
 		}
 	}
-	if del.Version != 1 || del.Status != http.StatusNoContent {
-		t.Fatalf("008-31 DELETE = %+v, want version 1 and 204", del)
+	if del.ID == "" || del.Version != 1 || del.Status != http.StatusNoContent {
+		t.Fatalf("008-31 DELETE = %+v, want the flag id, version 1 and 204", del)
 	}
 	if len(result.List) != 0 {
 		t.Fatalf("008-31 GET /all = %+v, want checkout_v2 gone", result.List)
@@ -363,8 +374,8 @@ func TestSpec008_19_LegacyDocumentReadsAsVersion1(t *testing.T) {
 
 func TestSpec008_20_UpdateWithoutVersionReturns409(t *testing.T) {
 	a := jsonfileAPI(t)
-	createCheckoutFlag(t, a)
-	status, body := a.do(token(serviceToken), "PATCH", "/featureflag/checkout", `{"flag_name":"checkout_v2","active":false}`, nil)
+	id := createCheckoutFlag(t, a)
+	status, body := a.do(token(serviceToken), "PATCH", "/featureflag/checkout", `{"flag_name":"checkout_v2","active":false,"id":"`+id+`"}`, nil)
 	if status != http.StatusConflict {
 		t.Fatalf("008-20 PATCH = %d %q, want 409", status, body)
 	}
@@ -404,8 +415,8 @@ func TestSpec008_23_DashboardEditSendsVersion(t *testing.T) {
 			break
 		}
 	}
-	if patch.Version != 1 || patch.Status != http.StatusOK {
-		t.Fatalf("008-23 PATCH = %+v, want version 1 and 200", patch)
+	if patch.ID == "" || patch.Version != 1 || patch.Status != http.StatusOK {
+		t.Fatalf("008-23 PATCH = %+v, want the flag id, version 1 and 200", patch)
 	}
 	listed := listedCheckoutFlag(t, mustJSON(t, result.List))
 	if listed["active"] != false || listed["version"] != float64(2) {
@@ -438,31 +449,100 @@ func TestSpec008_24_DashboardReloadsListAfter409(t *testing.T) {
 	if listed["active"] != false || listed["version"] != float64(2) {
 		t.Fatalf("008-24 GET /all = %+v, want active false and version 2", listed)
 	}
+	if result.FormSessions != "ana, bia, caio" || !result.FormActive {
+		t.Fatalf("008-24 form = %q active %v, want what was typed", result.FormSessions, result.FormActive)
+	}
+	for _, want := range []string{"changed by someone else", "Inactive, 20% rollout (version 2)", "overwrite"} {
+		if !strings.Contains(result.FormError, want) {
+			t.Fatalf("008-24 formError = %q, want it to contain %q", result.FormError, want)
+		}
+	}
 	retried := listedCheckoutFlag(t, mustJSON(t, result.RetryList))
-	if retried["active"] != false {
-		t.Fatalf("008-24 retry GET /all = %+v, want the other edit to stay active false", retried)
+	if retried["active"] != true || retried["version"] != float64(3) {
+		t.Fatalf("008-24 retry GET /all = %+v, want active true and version 3", retried)
 	}
-	if strings.HasPrefix(strings.TrimSpace(result.FormError), "{") {
-		t.Fatalf("008-24 formError = %q, want a readable conflict message", result.FormError)
+}
+
+func TestSpec008_33_UpdateDeletedFlagReturns404(t *testing.T) {
+	a := jsonfileAPI(t)
+	id := createCheckoutFlag(t, a)
+	a.expect(http.StatusNoContent, token(serviceToken), "DELETE", "/featureflag/checkout/checkout_v2", `{"id":"`+id+`","version":1}`)
+	a.expect(http.StatusNotFound, token(serviceToken), "PATCH", "/featureflag/checkout", `{"flag_name":"checkout_v2","active":false,"id":"`+id+`","version":1}`)
+	a.expect(http.StatusNotFound, token(serviceToken), "GET", "/featureflag/checkout/checkout_v2", "")
+}
+
+func TestSpec008_34_UpdateRecreatedFlagReturns409(t *testing.T) {
+	a := jsonfileAPI(t)
+	oldID := createCheckoutFlag(t, a)
+	newID := recreateCheckoutFlag(t, a)
+	body := a.expect(http.StatusConflict, token(serviceToken), "PATCH", "/featureflag/checkout", `{"flag_name":"checkout_v2","active":false,"id":"`+oldID+`","version":1}`)
+	current := decodeFlag(t, body)
+	if current["id"] != newID || current["active"] != true || current["version"] != float64(1) {
+		t.Fatalf("008-34 body = %s, want the recreated flag %s active true version 1", body, newID)
 	}
-	if !strings.Contains(result.FormError, "changed by someone else") {
-		t.Fatalf("008-24 formError = %q, want a readable conflict message", result.FormError)
+	listed := listedCheckoutFlag(t, a.expect(http.StatusOK, token(serviceToken), "GET", "/featureflag/checkout/all", ""))
+	if listed["id"] != newID || listed["active"] != true {
+		t.Fatalf("008-34 GET /all = %+v, want the recreated flag unchanged", listed)
+	}
+}
+
+func TestSpec008_35_DeleteRecreatedFlagReturns409(t *testing.T) {
+	a := jsonfileAPI(t)
+	oldID := createCheckoutFlag(t, a)
+	newID := recreateCheckoutFlag(t, a)
+	body := a.expect(http.StatusConflict, token(serviceToken), "DELETE", "/featureflag/checkout/checkout_v2", `{"id":"`+oldID+`","version":1}`)
+	if decodeFlag(t, body)["id"] != newID {
+		t.Fatalf("008-35 body = %s, want the recreated flag %s", body, newID)
+	}
+	a.expect(http.StatusOK, token(serviceToken), "GET", "/featureflag/checkout/checkout_v2", "")
+}
+
+func TestSpec008_36_WriteWithoutIDReturns409(t *testing.T) {
+	a := jsonfileAPI(t)
+	createCheckoutFlag(t, a)
+	a.expect(http.StatusConflict, token(serviceToken), "PATCH", "/featureflag/checkout", `{"flag_name":"checkout_v2","active":false,"version":1}`)
+	a.expect(http.StatusConflict, token(serviceToken), "DELETE", "/featureflag/checkout/checkout_v2", `{"version":1}`)
+	listed := listedCheckoutFlag(t, a.expect(http.StatusOK, token(serviceToken), "GET", "/featureflag/checkout/all", ""))
+	if listed["active"] != true || listed["version"] != float64(1) {
+		t.Fatalf("008-36 GET /all = %+v, want active true and version 1", listed)
+	}
+}
+
+func TestSpec008_38_DashboardReloadsListWhenFlagWasDeleted(t *testing.T) {
+	result := runDashboardScenario(t, "008-38")
+	var patch dashboardRequest
+	for _, req := range result.Requests {
+		if req.Method == "PATCH" {
+			patch = req
+		}
+	}
+	if patch.Status != http.StatusNotFound {
+		t.Fatalf("008-38 PATCH = %+v, want 404", patch)
+	}
+	if !strings.Contains(result.FormError, "was deleted by someone else") {
+		t.Fatalf("008-38 formError = %q, want the deleted message", result.FormError)
+	}
+	if len(result.List) != 0 {
+		t.Fatalf("008-38 GET /all = %+v, want checkout_v2 to stay deleted", result.List)
 	}
 }
 
 type dashboardRequest struct {
 	Method  string `json:"method"`
 	URL     string `json:"url"`
+	ID      string `json:"id"`
 	Version int    `json:"version"`
 	Status  int    `json:"status"`
 }
 
 type dashboardResult struct {
-	Requests   []dashboardRequest `json:"requests"`
-	List       []map[string]any   `json:"list"`
-	RetryList  []map[string]any   `json:"retryList"`
-	StatusText string             `json:"statusText"`
-	FormError  string             `json:"formError"`
+	Requests     []dashboardRequest `json:"requests"`
+	List         []map[string]any   `json:"list"`
+	RetryList    []map[string]any   `json:"retryList"`
+	StatusText   string             `json:"statusText"`
+	FormError    string             `json:"formError"`
+	FormSessions string             `json:"formSessions"`
+	FormActive   bool               `json:"formActive"`
 }
 
 func runDashboardScenario(t *testing.T, scenario string) dashboardResult {

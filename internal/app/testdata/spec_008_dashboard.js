@@ -154,16 +154,17 @@ globalThis.fetch = async (url, options = {}) => {
   const headers = new Headers(options.headers || {});
   if (!headers.has("Cookie")) headers.set("Cookie", cookie);
   const response = await originalFetch(abs, { ...options, headers });
-  let version = 0;
+  let body = {};
   if (options.body) {
     try {
-      version = JSON.parse(options.body).version || 0;
+      body = JSON.parse(options.body);
     } catch (_) {}
   }
   requests.push({
     method: (options.method || "GET").toUpperCase(),
     url: abs,
-    version,
+    id: body.id || "",
+    version: body.version || 0,
     status: response.status,
   });
   return response;
@@ -188,11 +189,36 @@ async function waitFor(predicate, label) {
   throw new Error("timeout waiting for " + label);
 }
 
-async function saveFromDashboard(active) {
+async function writeFromSomeoneElse() {
+  const listed = await originalFetch(baseUrl + "/featureflag/checkout/all", {
+    headers: { Authorization: serviceToken },
+  });
+  const flag = (await listed.json()).find((item) => item.flag_name === "checkout_v2");
+  const response = await originalFetch(baseUrl + "/featureflag/checkout", {
+    method: "PATCH",
+    headers: {
+      Authorization: serviceToken,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      flag_name: "checkout_v2",
+      active: false,
+      strategy: { percent: 20 },
+      id: flag.id,
+      version: flag.version,
+    }),
+  });
+  if (response.status !== 200) {
+    throw new Error("setup write status " + response.status);
+  }
+}
+
+async function saveFromDashboard(active, sessions = "") {
   const row = flagRow();
   const edit = row.children[3].children.find((button) => button.textContent === "Edit");
   edit.click();
   elements.get("flag-active").checked = active;
+  elements.get("flag-sessions").value = sessions;
   elements.get("flag-form").dispatch("submit", { preventDefault() {}, target: elements.get("flag-form") });
 }
 
@@ -211,18 +237,8 @@ async function deleteFromDashboard() {
     await waitFor(() => requests.some((req) => req.method === "PATCH"), "dashboard PATCH");
     await waitFor(() => flagRow() && rowStatus(flagRow()) === "Inactive", "reloaded inactive flag");
   } else if (scenario === "008-24") {
-    const conflict = await originalFetch(baseUrl + "/featureflag/checkout", {
-      method: "PATCH",
-      headers: {
-        Authorization: serviceToken,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ flag_name: "checkout_v2", active: false, version: 1 }),
-    });
-    if (conflict.status !== 200) {
-      throw new Error("setup write status " + conflict.status);
-    }
-    await saveFromDashboard(true);
+    await writeFromSomeoneElse();
+    await saveFromDashboard(true, "ana, bia, caio");
     await waitFor(() => requests.some((req) => req.method === "PATCH" && req.status === 409), "dashboard 409");
     await waitFor(
       () => requests.filter((req) => req.method === "GET" && req.url.endsWith("/featureflag/checkout/all")).length >= 2,
@@ -230,7 +246,12 @@ async function deleteFromDashboard() {
     );
     await waitFor(() => flagRow() && rowStatus(flagRow()) === "Inactive", "list after 409");
     await waitFor(() => !elements.get("form-error").classList.contains("hidden"), "conflict message");
-    await waitFor(() => elements.get("flag-active").checked === false, "modal refilled from current flag");
+    const afterConflictForm = {
+      formError: elements.get("form-error").textContent,
+      formSessions: elements.get("flag-sessions").value,
+      formActive: elements.get("flag-active").checked,
+      statusText: rowStatus(flagRow()),
+    };
     const afterConflict = await originalFetch(baseUrl + "/featureflag/checkout/all", {
       headers: { Authorization: serviceToken },
     });
@@ -244,26 +265,26 @@ async function deleteFromDashboard() {
       requests,
       list: listAfterConflict,
       retryList: await afterRetry.json(),
-      statusText: flagRow() ? rowStatus(flagRow()) : "",
-      formError: elements.get("form-error").textContent,
+      ...afterConflictForm,
     }));
     return;
+  } else if (scenario === "008-38") {
+    const removed = await originalFetch(baseUrl + "/featureflag/checkout/checkout_v2?force=true", {
+      method: "DELETE",
+      headers: { Authorization: serviceToken },
+    });
+    if (removed.status !== 204) {
+      throw new Error("setup delete status " + removed.status);
+    }
+    await saveFromDashboard(false);
+    await waitFor(() => !elements.get("form-error").classList.contains("hidden"), "deleted message");
+    await waitFor(() => !flagRow(), "flag removed from list");
   } else if (scenario === "008-31") {
     await deleteFromDashboard();
     await waitFor(() => requests.some((req) => req.method === "DELETE"), "dashboard DELETE");
     await waitFor(() => !flagRow(), "flag removed from list");
   } else if (scenario === "008-32") {
-    const conflict = await originalFetch(baseUrl + "/featureflag/checkout", {
-      method: "PATCH",
-      headers: {
-        Authorization: serviceToken,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ flag_name: "checkout_v2", active: false, version: 1 }),
-    });
-    if (conflict.status !== 200) {
-      throw new Error("setup write status " + conflict.status);
-    }
+    await writeFromSomeoneElse();
     await deleteFromDashboard();
     await waitFor(() => requests.some((req) => req.method === "DELETE" && req.status === 409), "dashboard DELETE 409");
     await waitFor(
