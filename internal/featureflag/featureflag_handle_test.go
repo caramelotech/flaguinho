@@ -11,6 +11,7 @@ import (
 	"github.com/caramelotech/flaguinho/internal/env"
 	"github.com/caramelotech/flaguinho/internal/middlewares"
 	"github.com/golang/mock/gomock"
+	"github.com/google/uuid"
 )
 
 // fakeChecker is a minimal ProjectAccessChecker test double: project access
@@ -117,10 +118,12 @@ func TestRequireProjectAccess_WriteAndReadByKey(t *testing.T) {
 
 	control := gomock.NewController(t)
 	repo := NewMockFeatureFlagRepository(control)
+	flagID := uuid.New()
 	repo.EXPECT().GetFF(gomock.Any(), gomock.Any(), gomock.Any()).
-		Return(Entity{}, nil).AnyTimes()
-	repo.EXPECT().SaveFF(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
+		Return(Entity{ID: flagID, Version: 1}, nil).AnyTimes()
+	repo.EXPECT().SaveFFIfVersion(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 	repo.EXPECT().DeleteFF(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
+	repo.EXPECT().DeleteFFIfVersion(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 
 	service := NewFeatureflagService(repo, noopAuditor{})
 	checker := fakeChecker{allowed: map[string]bool{"checkout": true}}
@@ -134,7 +137,7 @@ func TestRequireProjectAccess_WriteAndReadByKey(t *testing.T) {
 		want   int
 	}{
 		{name: "PATCH denied on ungranted project", method: http.MethodPatch, path: "/featureflag/billing", want: http.StatusForbidden},
-		{name: "PATCH allowed on granted project", method: http.MethodPatch, path: "/featureflag/checkout", want: http.StatusNoContent},
+		{name: "PATCH allowed on granted project", method: http.MethodPatch, path: "/featureflag/checkout", want: http.StatusOK},
 		{name: "DELETE denied on ungranted project", method: http.MethodDelete, path: "/featureflag/billing/some-flag", want: http.StatusForbidden},
 		{name: "DELETE allowed on granted project", method: http.MethodDelete, path: "/featureflag/checkout/some-flag", want: http.StatusNoContent},
 		{name: "GET by key denied on ungranted project", method: http.MethodGet, path: "/featureflag/billing/some-flag", want: http.StatusForbidden},
@@ -145,7 +148,10 @@ func TestRequireProjectAccess_WriteAndReadByKey(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var req *http.Request
 			if tt.method == http.MethodPatch {
-				req = httptest.NewRequest(tt.method, tt.path, strings.NewReader(`{"flag_name":"some-flag","active":true}`))
+				req = httptest.NewRequest(tt.method, tt.path, strings.NewReader(`{"flag_name":"some-flag","active":true,"id":"`+flagID.String()+`","version":1}`))
+				req.Header.Set("Content-Type", "application/json")
+			} else if tt.method == http.MethodDelete {
+				req = httptest.NewRequest(tt.method, tt.path, strings.NewReader(`{"id":"`+flagID.String()+`","version":1}`))
 				req.Header.Set("Content-Type", "application/json")
 			} else {
 				req = httptest.NewRequest(tt.method, tt.path, nil)
@@ -210,7 +216,7 @@ func TestListProjects_FiltersToAccessibleProjects(t *testing.T) {
 }
 
 // TestGetFeatureFlagBySDK_ReturnsBool is a regression test: the SDK route must
-// answer a JSON boolean (`{"status": true}`), not a JSON string
+// answer a JSON boolean (`{"status": true, "version": 1}`), not a JSON string
 // (`{"status": "true"}`), so callers can unmarshal directly into a bool.
 func TestGetFeatureFlagBySDK_ReturnsBool(t *testing.T) {
 	env.Override(env.Environment{SecretKey: "test-secret", SDKClientAT: "sdk-token"})
@@ -232,7 +238,7 @@ func TestGetFeatureFlagBySDK_ReturnsBool(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d, body=%s", rec.Code, http.StatusOK, rec.Body.String())
 	}
-	if got := rec.Body.String(); got != `{"status":true}` {
-		t.Errorf("body = %s, want %s", got, `{"status":true}`)
+	if got := rec.Body.String(); got != `{"status":true,"version":1}` {
+		t.Errorf("body = %s, want %s", got, `{"status":true,"version":1}`)
 	}
 }

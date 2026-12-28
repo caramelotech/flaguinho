@@ -21,12 +21,34 @@ runtime:
   assertions:
     - expression: res.status
       operator: eq
-      value: "204"
+      value: "200"
   scripts:
+    - type: before-request
+      code: |-
+        const project = bru.interpolate("{{project}}");
+        const flagName = bru.interpolate("{{flagName}}");
+        const baseUrl = bru.interpolate("{{baseUrl}}");
+        const token = bru.interpolate("{{serviceToken}}");
+        let current;
+        await bru.sendRequest(
+          {
+            method: "GET",
+            url: `${baseUrl}/featureflag/${project}/${flagName}`,
+            headers: { Authorization: token },
+          },
+          (error, response) => {
+            if (error && error.status !== 404) throw error;
+            if (response) current = response.data;
+          }
+        );
+        if (current) {
+          req.setBody({ ...req.getBody(), id: current.id, version: current.version });
+        }
     - type: tests
       code: |-
         test("saves the flag", () => {
-          expect(res.status).to.equal(204);
+          expect(res.status).to.equal(200);
+          expect(res.body.version).to.be.a("number");
         });
 
 settings:
@@ -47,28 +69,38 @@ docs: |-
   | ---- | ---- | ----------- | ------ |
   | `project` | string | sim | `^[a-z0-9][a-z0-9-]{0,63}$`, senão 400 |
 
+  ## Query
+
+  | Nome | Obrigatório | Regras |
+  | ---- | ----------- | ------ |
+  | `force` | não | `true` grava sem comparar `id` e `version`. Qualquer outro valor mantém a regra. |
+
   ## Corpo
 
   | Campo | Tipo | Obrigatório | Regras |
   | ----- | ---- | ----------- | ------ |
   | `flag_name` | string | sim | Não pode ser vazio |
   | `active` | boolean | não | Padrão `false`; com `false`, a flag fica desligada para todos, mesmo com strategy |
+  | `id` | string | na atualização | `id` da flag lida. A criação segue sem este campo. |
+  | `version` | number | na atualização | Inteiro da `version` lida. A criação segue sem este campo. |
   | `strategy.percent` | number | não | 0 a 100, senão 400 |
   | `strategy.session_id` | string[] | não | Sessões que recebem `true` |
 
   ## Regras de negócio
 
-  Se a flag já existe, substitui `active` e `strategy`. Omitir a strategy mantém a anterior; enviar `{}` remove. O `project` vem do caminho; o do corpo é ignorado.
+  Se a flag já existe, substitui `active` e `strategy` só quando `id` e `version` no JSON são os atuais. Com `id` ou `version` no JSON, a flag que não existe responde 404 em vez de ser criada. Omitir a strategy mantém a anterior; enviar `{}` remove. O `project` vem do caminho; o do corpo é ignorado. A criação grava `version` 1. Cada escrita aceita incrementa `version`.
 
   ## Respostas
 
   | Status | Quando |
   | ------ | ------ |
-  | 204 | Criada ou atualizada, sem corpo |
+  | 200 | Criada ou atualizada; o body traz o registro salvo, inclusive `version` |
   | 400 | JSON inválido, `project` inválido, `flag_name` vazio ou `percent` fora de 0 a 100 |
   | 401 | Sem token de serviço nem sessão válida |
   | 403 | Na sessão: sem acesso ao project ou troca de senha pendente |
+  | 404 | Atualização de flag que já foi apagada |
+  | 409 | Atualização sem `id` ou `version` no JSON, com `version` velha, ou com `id` de uma flag apagada e recriada; o body traz o registro atual |
 
   ## Efeitos colaterais
 
-  Cria ou altera a flag e registra na auditoria. Os SDKs recebem a mudança no próximo polling. Idempotente.
+  Cria ou altera a flag e registra na auditoria. Os SDKs recebem a mudança no próximo polling. Idempotente só com a mesma `version` e o mesmo corpo.

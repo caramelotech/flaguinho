@@ -63,6 +63,8 @@
   const LAST_PROJECT_KEY = "ff_dashboard_last_project";
   const THEME_KEY = "ff_dashboard_theme";
   let editingFlagName = null;
+  // Flag as last read from the server: its id and version go with the save.
+  let editingFlag = null;
   let editingUserEmail = null;
 
   function systemPrefersDark() {
@@ -102,12 +104,26 @@
     const res = await fetch(url, options);
     if (!res.ok) {
       const text = await res.text().catch(() => "");
-      throw new Error(text || `Request failed with status ${res.status}`);
+      const error = new Error(requestErrorMessage(res.status, text));
+      error.status = res.status;
+      throw error;
     }
     if (res.status === 204) return null;
     const contentType = res.headers.get("content-type") || "";
     if (contentType.includes("application/json")) return res.json();
     return null;
+  }
+
+  function requestErrorMessage(status, text) {
+    if (status === 409) {
+      try {
+        const current = JSON.parse(text);
+        if (current && current.flag_name) {
+          return `Flag "${current.flag_name}" was changed by someone else (now version ${current.version}). The list was reloaded.`;
+        }
+      } catch (_) {}
+    }
+    return text || `Request failed with status ${status}`;
   }
 
   async function loadProjects() {
@@ -130,6 +146,15 @@
   // session_id as an object map (session -> bool), not an array.
   function sessionKeys(strategy) {
     return Object.keys(strategy.session_id || {});
+  }
+
+  function flagValueDescription(flag) {
+    const strategy = flag.strategy || {};
+    const parts = [flag.active ? "Active" : "Inactive"];
+    if (strategy.percent > 0) parts.push(`${strategy.percent}% rollout`);
+    const sessions = sessionKeys(strategy);
+    if (sessions.length > 0) parts.push(`sessions ${sessions.join(", ")}`);
+    return parts.join(", ");
   }
 
   function strategyDescription(flag) {
@@ -221,16 +246,31 @@
     };
   }
 
+  // 409: the flag changed since it was read. 404: it was deleted.
+  function isStaleFlagError(err) {
+    return err.status === 409 || err.status === 404;
+  }
+
+  function flagErrorMessage(err, flagName) {
+    if (err.status === 404) {
+      return `Flag "${flagName}" was deleted by someone else. The list was reloaded.`;
+    }
+    return err.message;
+  }
+
   async function toggleFlag(flag) {
     try {
       await saveFlag({
         flag_name: flag.flag_name,
         active: !flag.active,
         strategy: toStrategyDtoPayload(flag.strategy),
-      });
+      }, flag);
       await loadFlags(state.project);
     } catch (e) {
-      alert(`Failed to update flag: ${e.message}`);
+      alert(`Failed to update flag: ${flagErrorMessage(e, flag.flag_name)}`);
+      if (isStaleFlagError(e)) {
+        await loadFlags(state.project);
+      }
     }
   }
 
@@ -240,10 +280,15 @@
     try {
       await fetchJSON(`/featureflag/${encodeURIComponent(state.project)}/${encodeURIComponent(flag.flag_name)}`, {
         method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: flag.id, version: flag.version }),
       });
       await loadFlags(state.project);
     } catch (e) {
-      alert(`Failed to delete flag: ${e.message}`);
+      alert(`Failed to delete flag: ${flagErrorMessage(e, flag.flag_name)}`);
+      if (isStaleFlagError(e)) {
+        await loadFlags(state.project);
+      }
     }
   }
 
@@ -260,7 +305,12 @@
     };
   }
 
-  async function saveFlag(payload) {
+  // readFlag is the flag as read from the server; omit it to create one.
+  async function saveFlag(payload, readFlag) {
+    if (readFlag) {
+      payload.id = readFlag.id;
+      payload.version = readFlag.version;
+    }
     await fetchJSON(`/featureflag/${encodeURIComponent(state.project)}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -268,8 +318,17 @@
     });
   }
 
+  function fillFlagForm(flag) {
+    flagNameInput.value = flag.flag_name;
+    flagActiveInput.checked = !!flag.active;
+    const strategy = flag.strategy || {};
+    flagPercentInput.value = strategy.percent || "";
+    flagSessionsInput.value = sessionKeys(strategy).join(", ");
+  }
+
   function openNewModal() {
     editingFlagName = null;
+    editingFlag = null;
     modalTitle.textContent = "New feature flag";
     flagForm.reset();
     flagNameInput.disabled = false;
@@ -280,15 +339,21 @@
 
   function openEditModal(flag) {
     editingFlagName = flag.flag_name;
+    editingFlag = flag;
     modalTitle.textContent = `Edit "${flag.flag_name}"`;
-    flagNameInput.value = flag.flag_name;
+    fillFlagForm(flag);
     flagNameInput.disabled = true;
-    flagActiveInput.checked = !!flag.active;
-    const strategy = flag.strategy || {};
-    flagPercentInput.value = strategy.percent || "";
-    flagSessionsInput.value = sessionKeys(strategy).join(", ");
     formError.classList.add("hidden");
     flagModal.classList.remove("hidden");
+  }
+
+  // Keeps what was typed and only moves to the current id and version, so the
+  // message must show the value that saving again would overwrite.
+  function refreshEditModalAfterConflict(err) {
+    const current = state.flags.find((flag) => flag.flag_name === editingFlagName);
+    if (!current) return flagErrorMessage(err, editingFlagName);
+    editingFlag = current;
+    return `Flag "${current.flag_name}" was changed by someone else. Current value: ${flagValueDescription(current)} (version ${current.version}). Your changes are still in the form: saving again will overwrite the current value.`;
   }
 
   function closeFlagModal() {
@@ -511,11 +576,16 @@
     };
 
     try {
-      await saveFlag(payload);
+      await saveFlag(payload, editingFlag);
       closeFlagModal();
       await loadFlags(state.project);
     } catch (err) {
-      formError.textContent = err.message;
+      let message = err.message;
+      if (isStaleFlagError(err)) {
+        await loadFlags(state.project);
+        message = refreshEditModalAfterConflict(err);
+      }
+      formError.textContent = message;
       formError.classList.remove("hidden");
     }
   });

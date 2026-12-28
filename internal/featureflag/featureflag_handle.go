@@ -1,14 +1,18 @@
 package featureflag
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 
 	"github.com/caramelotech/flaguinho/internal/ctxutils"
 	"github.com/caramelotech/flaguinho/internal/errorutils"
 	"github.com/caramelotech/flaguinho/internal/middlewares"
+	"github.com/google/uuid"
 )
 
 // ProjectAccessChecker decide se o usuário identificado por email pode
@@ -102,12 +106,31 @@ func (h *Handler) createOrUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 
 	keepStrategy := payload.Strategies == nil
-	if err := h.service.CreateOrUpdate(ctx, project, featureflag, keepStrategy); err != nil {
+	force := r.URL.Query().Get("force") == "true"
+	saved, err := h.service.CreateOrUpdate(ctx, project, featureflag, keepStrategy, force)
+	if err != nil {
+		var conflict *VersionConflictError
+		if errors.As(err, &conflict) {
+			writeFlagJSON(w, http.StatusConflict, conflict.Current)
+			return
+		}
 		errorutils.WriteHTTP(w, r, err)
 		return
 	}
 
-	w.WriteHeader(http.StatusNoContent)
+	writeFlagJSON(w, http.StatusOK, saved)
+}
+
+func writeFlagJSON(w http.ResponseWriter, status int, entity Entity) {
+	output, err := json.Marshal(entity)
+	if err != nil {
+		http.Error(w, "internal server error", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	w.Write(output)
 }
 
 func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
@@ -125,12 +148,49 @@ func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.service.RemoveFeatureFlag(ctx, project, key); err != nil {
+	flagID, version, err := deleteTarget(r)
+	if err != nil {
+		errorutils.WriteHTTP(w, r, err)
+		return
+	}
+
+	force := r.URL.Query().Get("force") == "true"
+	if err := h.service.RemoveFeatureFlag(ctx, project, key, flagID, version, force); err != nil {
+		var conflict *VersionConflictError
+		if errors.As(err, &conflict) {
+			writeFlagJSON(w, http.StatusConflict, conflict.Current)
+			return
+		}
 		errorutils.WriteHTTP(w, r, err)
 		return
 	}
 
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// deleteTarget lê do body o id e a version da flag que o cliente leu.
+func deleteTarget(r *http.Request) (uuid.UUID, Version, error) {
+	defer r.Body.Close()
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			return uuid.Nil, 0, err
+		}
+		return uuid.Nil, 0, errorutils.NewValidationError("error reading request body")
+	}
+	if len(bytes.TrimSpace(body)) == 0 {
+		return uuid.Nil, 0, nil
+	}
+
+	var payload struct {
+		ID      uuid.UUID `json:"id"`
+		Version int       `json:"version"`
+	}
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return uuid.Nil, 0, errorutils.NewValidationError("invalid JSON body")
+	}
+	return payload.ID, Version(payload.Version), nil
 }
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
@@ -168,10 +228,11 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 	w.Write(output)
 }
 
-// SdkResponse é o contrato da rota de leitura do SDK, que devolve apenas o
-// status booleano da flag (`{"status": true}`).
+// SdkResponse é o contrato da rota de leitura do SDK, que devolve o
+// status booleano e a versão da flag (`{"status": true, "version": 1}`).
 type SdkResponse struct {
-	Status bool `json:"status"`
+	Status  bool    `json:"status"`
+	Version Version `json:"version"`
 }
 
 func (h *Handler) getFeatureFlagBySDK(w http.ResponseWriter, r *http.Request) {
@@ -191,14 +252,14 @@ func (h *Handler) getFeatureFlagBySDK(w http.ResponseWriter, r *http.Request) {
 	}
 
 	sessionID := r.Header.Get("session_id")
-	statusFF, err := h.service.GetFeatureFlagBySDK(ctx, project, key, sessionID)
+	flag, err := h.service.GetFeatureFlagBySDK(ctx, project, key, sessionID)
 
 	if err != nil {
 		errorutils.WriteHTTP(w, r, err)
 		return
 	}
 
-	output, err := json.Marshal(SdkResponse{Status: statusFF})
+	output, err := json.Marshal(SdkResponse{Status: flag.Active, Version: flag.Version})
 	if err != nil {
 		errorutils.WriteHTTP(w, r, err)
 		return

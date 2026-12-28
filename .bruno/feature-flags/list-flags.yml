@@ -47,7 +47,7 @@ docs: |-
 
   ## Regras de negócio
 
-  Mostra o `active` gravado e a strategy, sem avaliá-la. Sem flags, a resposta é `[]`.
+  Mostra o `active` gravado, a strategy e a `version`, sem avaliar a strategy. Documento antigo sem `version` sai com `version` 1. Sem flags, a resposta é `[]`.
 
   ## Respostas
 
