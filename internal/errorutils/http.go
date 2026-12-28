@@ -31,6 +31,14 @@ func WriteHTTP(w http.ResponseWriter, r *http.Request, err error) {
 	http.Error(w, "internal server error", http.StatusInternalServerError)
 }
 
+// WriteJSON responde com o status e um corpo já serializado em JSON. Toda
+// resposta JSON passa por aqui: é o único lugar que define o Content-Type.
+func WriteJSON(w http.ResponseWriter, status int, body []byte) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	w.Write(body)
+}
+
 // DecodeJSON lê o body em v e devolve um erro pronto para WriteHTTP.
 func DecodeJSON(r *http.Request, v any) error {
 	body, err := io.ReadAll(r.Body)

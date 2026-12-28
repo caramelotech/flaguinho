@@ -223,9 +223,7 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusOK)
-	w.Write(output)
+	errorutils.WriteJSON(w, http.StatusOK, output)
 }
 
 // SdkResponse é o contrato da rota de leitura do SDK, que devolve o
@@ -265,9 +263,7 @@ func (h *Handler) getFeatureFlagBySDK(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusOK)
-	w.Write(output)
+	errorutils.WriteJSON(w, http.StatusOK, output)
 }
 
 // filterAccessibleProjects reduz projects à sublista que emailValue pode
@@ -313,9 +309,7 @@ func (h *Handler) listProjects(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusOK)
-	w.Write(b)
+	errorutils.WriteJSON(w, http.StatusOK, b)
 }
 
 func (h *Handler) getAll(w http.ResponseWriter, r *http.Request) {
@@ -347,7 +341,5 @@ func (h *Handler) getAll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusOK)
-	w.Write(b)
+	errorutils.WriteJSON(w, http.StatusOK, b)
 }
