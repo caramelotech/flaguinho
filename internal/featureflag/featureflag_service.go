@@ -17,7 +17,7 @@ const (
 )
 
 // maxSaveAttempts impede que uma flag muito disputada prenda a requisição.
-const maxSaveAttempts = 100
+const maxSaveAttempts = 3
 
 type Service struct {
 	repository Adapter

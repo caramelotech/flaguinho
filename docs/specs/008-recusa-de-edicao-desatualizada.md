@@ -247,7 +247,7 @@ Authorization: service
 
 ### Serviço
 
-- `internal/featureflag/featureflag_service.go`: `CreateOrUpdate` recebe o `Entity` com o `id` e a `version` lidos e o flag `force`, e devolve o `Entity` salvo. Flag ausente segue em `create`. Flag existente segue em `update`. Se outra escrita entra entre a leitura e a gravação (`ErrVersionMismatch` ou `ErrFlagExists`), o service relê e tenta de novo, até 100 vezes.
+- `internal/featureflag/featureflag_service.go`: `CreateOrUpdate` recebe o `Entity` com o `id` e a `version` lidos e o flag `force`, e devolve o `Entity` salvo. Flag ausente segue em `create`. Flag existente segue em `update`. Se outra escrita entra entre a leitura e a gravação (`ErrVersionMismatch` ou `ErrFlagExists`), o service relê e tenta de novo, com no máximo 3 tentativas no total. Se as 3 falharem, a API responde `500` e nada é gravado.
 - Criação: flag ausente, grava `id` novo e `version` 1. Sem `force`, `id` ou `version` no body de uma flag ausente devolve `NotFoundError`.
 - Atualização sem `force`: só grava se o `id` persistido e a `version` persistida, já normalizada para 1 quando vier 0, forem iguais aos recebidos. `version` 0 conta como marca ausente. Sucesso incrementa `version` em 1. `keepStrategy` permanece.
 - Atualização com `force`: não compara `id` e `version` do body, mas grava com `SaveFFIfVersion` sobre a `version` que o service leu. Assim uma escrita com `force` e outra sem `force` nunca gravam a mesma `version`.

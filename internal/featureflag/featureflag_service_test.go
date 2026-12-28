@@ -175,6 +175,19 @@ func TestFeatureflagService_ForceDoesNotReuseVersion(t *testing.T) {
 	})
 }
 
+func TestFeatureflagService_SaveStopsAfterThreeAttempts(t *testing.T) {
+	repository := NewMockFeatureFlagRepository(gomock.NewController(t))
+	repository.EXPECT().GetFF(gomock.Any(), "proj-a", "flag").
+		Return(Entity{ID: uuid.New(), FlagName: "flag", Version: 1}, nil).Times(3)
+	repository.EXPECT().SaveFFIfVersion(gomock.Any(), "proj-a", gomock.Any(), Version(1)).
+		Return(ErrVersionMismatch).Times(3)
+	service := NewFeatureflagService(repository, noopAuditor{})
+
+	if _, err := service.CreateOrUpdate(context.Background(), "proj-a", Entity{FlagName: "flag"}, false, true); err == nil {
+		t.Fatal("CreateOrUpdate() error = nil, want an error after 3 attempts")
+	}
+}
+
 func TestFeatureflagService_FlagDeletedDuringSave(t *testing.T) {
 	onEveryRepository(t, func(t *testing.T, repository Adapter) {
 		ctx := context.Background()
