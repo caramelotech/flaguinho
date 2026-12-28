@@ -1,0 +1,68 @@
+info:
+  name: Get Example Checkout
+  type: http
+  seq: 2
+  tags:
+    - read
+
+http:
+  method: GET
+  url: "{{exampleUrl}}/checkout"
+  params:
+    - name: user
+      value: "{{exampleUser}}"
+      description: "Usuário avaliado pela flag checkout_v2"
+  auth:
+    type: none
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        test("returns the example checkout", () => {
+          expect(res.status).to.equal(200);
+          expect(String(res.body).trim()).to.be.oneOf(["checkout novo", "checkout atual"]);
+        });
+
+settings:
+  encodeUrl: true
+
+docs: |-
+  # Get Example Checkout
+
+  Chama o endpoint do exemplo de feature flag: `GET /checkout?user=ana`.
+
+  O exemplo avalia `checkout_v2` no SDK. Com a flag ligada, a mesma pessoa recebe sempre o mesmo texto: `checkout novo` ou `checkout atual`. Sem a flag no cache, vale o padrão `checkout atual`.
+
+  ## Autenticação
+
+  Pública. O exemplo não exige token.
+
+  ## Dependências
+
+  1. API em `{{baseUrl}}`
+  2. `Save Example Flag`
+  3. `make ex` (exemplo em `{{exampleUrl}}`)
+  4. Espere até 5 segundos para o SDK atualizar o cache
+
+  Troque `exampleUser` para ver os dois resultados do percentual.
+
+  ## Parâmetros de query
+
+  | Nome | Tipo | Obrigatório | Regras |
+  | ---- | ---- | ----------- | ------ |
+  | `user` | string | não | Sessão usada na avaliação. O exemplo lê `user` |
+
+  ## Respostas
+
+  | Status | Quando |
+  | ------ | ------ |
+  | 200 | Corpo `checkout novo` ou `checkout atual` |
+
+  ## Efeitos colaterais
+
+  Cada leitura bem-sucedida da flag entra no buffer de métricas do SDK, se as métricas estiverem ligadas.

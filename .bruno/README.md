@@ -1,11 +1,26 @@
 # Flaguinho - Collection do Bruno
 
-Requisições da API do Flaguinho para desenvolvimento e testes manuais, nas pastas `auth`, `users`, `feature-flags`, `content-hub` e `health`.
+Requisições da API do Flaguinho para desenvolvimento e testes manuais, nas pastas `auth`, `users`, `feature-flags`, `content-hub`, `health` e `examples`.
 
 ## Pré-requisitos
 
 - [Bruno](https://www.usebruno.com/) 3.1 ou superior
-- API rodando em `http://localhost:3000` (`docker-compose up -d` ou `go run ./cmd/flaguinho`)
+- API rodando em `http://localhost:3000`
+
+## Subir o projeto
+
+Na raiz do repositório, com MongoDB local:
+
+```sh
+docker-compose up -d mongodb
+make run
+```
+
+`make run` lê o `.env`. Copie `.env_example` se ainda não existir. Para gravar métricas de leitura, acrescente `METRICS_STORE=mongodb` no `.env` e reinicie o servidor. Sem isso, `Metrics Status`, `Metrics Ingest` e `Metrics Histogram` respondem `404` com `metrics_disabled`.
+
+A stack completa (`docker-compose up -d`) já sobe a API com métricas ligadas.
+
+Confirme com `GET /ping` (`pong`) e `GET /ready` (`ready`).
 
 ## Configuração
 
@@ -13,6 +28,16 @@ Requisições da API do Flaguinho para desenvolvimento e testes manuais, nas pas
 2. Selecione o ambiente `local`.
 
 O ambiente `local` já traz os valores de desenvolvimento do `docker-compose.yml`. Eles são públicos: nunca coloque credenciais reais em `environments/`.
+
+## Ordem para testar na mão
+
+1. `health/Get Ping` e `health/Get Readiness`
+2. `feature-flags/Save Flag`, depois as leituras da mesma pasta
+3. `content-hub/Save Content`, depois as leituras da mesma pasta
+4. `feature-flags/Metrics Status`, `Metrics Ingest` e `Metrics Histogram` (métricas ligadas; a flag precisa existir)
+5. `auth/Login` e `auth/Get Me`
+6. No primeiro acesso, `auth/Change Password` antes de `users/`
+7. Para o exemplo: `examples/Save Example Flag`, `make ex`, `examples/Get Example Checkout` e `examples/Get Example Metrics`
 
 ## Autenticação
 
@@ -29,6 +54,8 @@ O admin `admin@example.com` só existe se `ADMIN_USERS` estiver definida quando 
 | Variável | Escopo | Descrição |
 | -------- | ------ | --------- |
 | `baseUrl` | Ambiente | URL da API |
+| `exampleUrl` | Ambiente | URL do exemplo de feature flag (`make ex`) |
+| `exampleUser` | Pasta `examples` | Usuário enviado a `GET /checkout` |
 | `serviceToken` | Ambiente | Token de serviço (`SERVICE_CLIENT_AT`) |
 | `sdkToken` | Ambiente | Token de SDK (`SDK_CLIENT_AT`) |
 | `userEmail`, `userPassword` | Ambiente | Login do admin local |
@@ -41,7 +68,13 @@ O admin `admin@example.com` só existe se `ADMIN_USERS` estiver definida quando 
 ## Rodando pelo CLI
 
 ```sh
-npm install -g @usebruno/cli
+cd .bruno
+npx --yes @usebruno/cli run -r --env local --tags smoke
+```
+
+Ou, com o CLI instalado (`npm install -g @usebruno/cli`):
+
+```sh
 cd .bruno
 bru run -r --env local --tags smoke
 ```

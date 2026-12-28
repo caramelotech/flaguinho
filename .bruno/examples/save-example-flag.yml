@@ -1,0 +1,60 @@
+info:
+  name: Save Example Flag
+  type: http
+  seq: 1
+  tags:
+    - write
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/featureflag/checkout"
+  body:
+    type: json
+    data: |-
+      {
+        "flag_name": "checkout_v2",
+        "active": true,
+        "strategy": {
+          "percent": 50
+        }
+      }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "204"
+  scripts:
+    - type: tests
+      code: |-
+        test("saves the example flag", () => {
+          expect(res.status).to.equal(204);
+        });
+
+settings:
+  encodeUrl: true
+
+docs: |-
+  # Save Example Flag
+
+  Cria a flag `checkout_v2` no project `checkout`, liberada para 50% dos usuários. É a flag que `examples/featureflag` lê.
+
+  ## Autenticação
+
+  Herdada: token de serviço.
+
+  ## Dependências
+
+  A API precisa estar em `{{baseUrl}}`.
+
+  ## Respostas
+
+  | Status | Quando |
+  | ------ | ------ |
+  | 204 | Criada ou atualizada, sem corpo |
+  | 401 | Sem token de serviço nem sessão válida |
+
+  ## Efeitos colaterais
+
+  Cria ou altera a flag. O exemplo recebe a mudança no próximo polling, em até 5 segundos.

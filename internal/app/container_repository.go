@@ -7,6 +7,7 @@ import (
 	"github.com/caramelotech/flaguinho/internal/contenthub"
 	"github.com/caramelotech/flaguinho/internal/env"
 	"github.com/caramelotech/flaguinho/internal/featureflag"
+	"github.com/caramelotech/flaguinho/internal/flagmetrics"
 	"github.com/caramelotech/flaguinho/internal/user"
 	"go.mongodb.org/mongo-driver/mongo"
 )
@@ -16,6 +17,7 @@ type RepositoryContainer struct {
 	ContentHubRepository  contenthub.Adapter
 	UserRepository        user.Adapter
 	AuditRepository       audit.Adapter
+	MetricsStore          flagmetrics.Store
 	// Ready reporta se o banco responde (GET /ready).
 	Ready func(ctx context.Context) error
 }

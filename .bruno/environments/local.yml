@@ -4,6 +4,9 @@ variables:
   - name: baseUrl
     value: "http://localhost:3000"
     description: "URL do servidor local (go run ./cmd/flaguinho ou docker-compose)"
+  - name: exampleUrl
+    value: "http://localhost:8080"
+    description: "URL do exemplo de feature flag (make ex)"
   - name: serviceToken
     value: "service"
     description: "Token de serviço de desenvolvimento (SERVICE_CLIENT_AT)"

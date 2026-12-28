@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -21,6 +22,20 @@ type FeatureFlagSDK struct {
 
 	refreshInterval time.Duration
 	inMemoryFlags   atomic.Pointer[map[string]Flag]
+
+	metricsMu          sync.Mutex
+	metricsBuf         []metricEvent
+	metricsLimit       int
+	metricsInterval    time.Duration
+	metricsState       metricsState
+	metricsLosses      int
+	metricsSamples     []metricEvent
+	metricsStop        chan struct{}
+	metricsDone        chan struct{}
+	metricsStopOnce    sync.Once
+	metricsTaskCancel  context.CancelFunc
+	metricsTaskStarted bool
+	metricsClosed      bool
 }
 
 func NewFeatureFlagSDK(hostFF string, project string) *FeatureFlagSDK {
@@ -29,6 +44,8 @@ func NewFeatureFlagSDK(hostFF string, project string) *FeatureFlagSDK {
 		host:            hostFF,
 		project:         project,
 		refreshInterval: poll.DefaultInterval,
+		metricsLimit:    metricsBufferLimitFromEnv(),
+		metricsInterval: metricsIntervalFromEnv(),
 	}
 }
 
@@ -58,6 +75,8 @@ func (ff *FeatureFlagSDK) Listen(ctx context.Context) error {
 	if err := poll.Retry(ctx, func() error { return ff.refreshFlags(ctx) }); err != nil {
 		return err
 	}
+
+	go ff.confirmMetrics(ctx)
 
 	poll.Every(ctx, ff.refreshInterval, func() error { return ff.refreshFlags(ctx) })
 	return nil
@@ -113,6 +132,7 @@ func (ff *FeatureFlagSDK) GetFeatureFlag(key string, sessionID ...string) FFResp
 	}
 
 	if !flag.IsUseStrategy() {
+		ff.recordRead(key, flag.Active)
 		return FFResponse{flag.Active, nil}
 	}
 
@@ -121,7 +141,9 @@ func (ff *FeatureFlagSDK) GetFeatureFlag(key string, sessionID ...string) FFResp
 		sid = sessionID[0]
 	}
 
-	return FFResponse{flag.ValidateStrategy(sid).Active, nil}
+	value := flag.ValidateStrategy(sid).Active
+	ff.recordRead(key, value)
+	return FFResponse{value, nil}
 }
 
 func (ff *FeatureFlagSDK) getAllFlags(ctx context.Context) (map[string]Flag, error) {

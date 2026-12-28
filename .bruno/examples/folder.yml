@@ -1,0 +1,18 @@
+info:
+  name: Examples
+  type: folder
+  seq: 6
+
+request:
+  auth: inherit
+  variables:
+    - name: exampleUser
+      value: "ana"
+      description: "Usuário enviado ao exemplo em /checkout"
+
+docs: |-
+  # Examples
+
+  Requisições para o exemplo de feature flag em `examples/featureflag`. A API continua em `{{baseUrl}}`; o exemplo escuta em `{{exampleUrl}}`.
+
+  Suba a API, crie a flag com `Save Example Flag`, rode `make ex` e chame `Get Example Checkout`. O SDK do exemplo atualiza o cache a cada 5 segundos. Depois das leituras, `Get Example Metrics` consulta o histograma de `checkout_v2`.

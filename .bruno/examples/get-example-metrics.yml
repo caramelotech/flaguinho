@@ -1,0 +1,79 @@
+info:
+  name: Get Example Metrics
+  type: http
+  seq: 3
+  tags:
+    - read
+
+http:
+  method: GET
+  url: "{{baseUrl}}/featureflag/checkout/metrics/checkout_v2"
+  params:
+    - name: from
+      value: ""
+      description: "Início da janela em RFC 3339. Omitido com to: últimas 24 horas"
+      enabled: false
+    - name: to
+      value: ""
+      description: "Fim da janela em RFC 3339. Omitido com from: agora"
+      enabled: false
+    - name: step
+      value: "1h"
+      description: "5m ou 1h. Padrão 1h"
+      enabled: false
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        test("returns the example flag usage histogram", () => {
+          expect(res.status).to.equal(200);
+          expect(res.body.flagName).to.equal("checkout_v2");
+          expect(res.body.project).to.equal("checkout");
+          expect(res.body).to.have.property("buckets");
+          expect(res.body.step).to.be.oneOf(["5m", "1h"]);
+        });
+
+settings:
+  encodeUrl: true
+
+docs: |-
+  # Get Example Metrics
+
+  Consulta o histograma de leituras da flag `checkout_v2`, a mesma que `examples/featureflag` lê.
+
+  ## Autenticação
+
+  Herdada: token de serviço. Também aceita o cookie `ff_session`. O token do SDK recebe 401.
+
+  ## Query
+
+  | Nome | Tipo | Obrigatório | Regras |
+  | ---- | ---- | ----------- | ------ |
+  | `from` | string | não | RFC 3339. Omitido junto com `to`: últimas 24 horas |
+  | `to` | string | não | RFC 3339. Janela máxima: 48 horas |
+  | `step` | string | não | `5m` ou `1h`. Padrão `1h` |
+
+  ## Dependências
+
+  1. API em `{{baseUrl}}` com `METRICS_STORE=mongodb`
+  2. `Save Example Flag`
+  3. Leituras em `Get Example Checkout` ou no exemplo em `:8080`
+  4. O SDK envia o lote no intervalo `FLAGUINHO_METRICS_INTERVAL` (padrão 60s), ou no `Close` ao encerrar o exemplo
+
+  ## Respostas
+
+  | Status | Quando |
+  | ------ | ------ |
+  | 200 | Histograma com `flagName`, `project`, `from`, `to`, `step` e `buckets` |
+  | 401 | Sem token de serviço nem sessão válida, ou token do SDK |
+  | 404 | Métricas desligadas (`metrics_disabled`) ou flag inexistente |
+
+  ## Efeitos colaterais
+
+  Nenhum (somente leitura).

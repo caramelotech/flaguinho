@@ -3,7 +3,7 @@
 # Carrega variáveis do .env (se existir) para os targets que sobem a aplicação.
 ENV_FILE ?= .env
 
-.PHONY: help run build test tidy fmt vulncheck ci infra-up infra-down docker-up docker-down logs
+.PHONY: help run ex build test tidy fmt vulncheck ci infra-up infra-down docker-up docker-down logs
 
 help: ## Lista os comandos disponíveis
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -17,6 +17,9 @@ run: ## Inicia a aplicação (carrega .env e sobe o server em :3000)
 	[ -f $(ENV_FILE) ] && . ./$(ENV_FILE); \
 	set +a; \
 	go run ./cmd/flaguinho
+
+ex: ## Roda o exemplo de feature flag em :8080 (a API precisa estar em :3000)
+	go run ./examples/featureflag
 
 build: ## Compila todos os pacotes
 	go build -v ./...

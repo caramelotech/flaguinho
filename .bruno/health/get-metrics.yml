@@ -1,7 +1,7 @@
 info:
   name: Get Metrics
   type: http
-  seq: 2
+  seq: 3
   tags:
     - smoke
 
@@ -11,6 +11,9 @@ http:
   auth: inherit
 
 runtime:
+  variables:
+    - name: baseUrl
+      value: http://localhost:3000
   assertions:
     - expression: res.status
       operator: eq
@@ -18,6 +21,10 @@ runtime:
 
 settings:
   encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
 
 docs: |-
   # Get Metrics

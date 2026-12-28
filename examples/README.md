@@ -16,9 +16,13 @@ curl -X PATCH http://localhost:3000/featureflag/checkout \
 Rode o exemplo e, em outro terminal, troque o usuário para ver os dois resultados:
 
 ```sh
-go run ./examples/featureflag
+make ex
 curl "http://localhost:8080/checkout?user=ana"
 ```
+
+No Bruno, use a pasta `examples`: `Save Example Flag`, `Get Example Checkout` e `Get Example Metrics`.
+
+O SDK confirma se as métricas de leitura estão ativas e, nesse caso, envia o lote no intervalo `FLAGUINHO_METRICS_INTERVAL` (padrão `60s`). No encerramento, `Ctrl+C` ou `SIGTERM` chama `Close` com prazo de 5 segundos para enviar o que restou. Sem `Close`, o buffer ainda não enviado se perde.
 
 ## Content Hub
 

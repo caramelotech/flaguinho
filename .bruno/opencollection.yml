@@ -34,7 +34,7 @@ docs:
 
     ## Ordem de uso
 
-    Flags e content hub funcionam direto, sem login. Para usuários: `auth/Login`, depois `auth/Change Password` se for o primeiro acesso.
+    Comece por `health/Get Ping`. Flags e content hub funcionam direto, sem login. Para usuários: `auth/Login`, depois `auth/Change Password` se for o primeiro acesso. As rotas de métricas de leitura exigem `METRICS_STORE=mongodb`.
 
     Veja o README.md para a configuração.
 

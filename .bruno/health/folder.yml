@@ -9,4 +9,4 @@ request:
 docs: |-
   # Health
 
-  Estado e métricas do servidor. `/ping` diz só que o processo responde; `/ready` também verifica o banco.
+  Estado e métricas do servidor. `Get Ping` (`/ping`) diz só que o processo responde; `Get Readiness` (`/ready`) também verifica o banco.

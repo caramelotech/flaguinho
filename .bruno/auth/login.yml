@@ -17,10 +17,9 @@ http:
       }
 
 runtime:
-  assertions:
-    - expression: res.status
-      operator: eq
-      value: "204"
+  variables:
+    - name: baseUrl
+      value: http://localhost:3000
   scripts:
     - type: after-response
       code: |-
@@ -34,9 +33,17 @@ runtime:
           expect(res.status).to.equal(204);
           expect(bru.getVar("sessionToken")).to.be.a("string").and.not.empty;
         });
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "204"
 
 settings:
   encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
 
 docs: |-
   # Login
