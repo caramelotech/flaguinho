@@ -225,6 +225,13 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 	w.Write(output)
 }
 
+// SdkResponse é o contrato da rota de leitura do SDK, que devolve o
+// status booleano e a versão da flag (`{"status": true, "version": 1}`).
+type SdkResponse struct {
+	Status  bool    `json:"status"`
+	Version Version `json:"version"`
+}
+
 func (h *Handler) getFeatureFlagBySDK(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
@@ -249,8 +256,15 @@ func (h *Handler) getFeatureFlagBySDK(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	output, err := json.Marshal(SdkResponse{Status: flag.Active, Version: flag.Version})
+	if err != nil {
+		errorutils.WriteHTTP(w, r, err)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	w.Write([]byte(fmt.Sprintf(`{"status": "%t", "version": %d}`, flag.Active, flag.Version)))
+	w.Write(output)
 }
 
 // filterAccessibleProjects reduz projects à sublista que emailValue pode

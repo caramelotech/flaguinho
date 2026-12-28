@@ -13,7 +13,7 @@
 
 `DELETE /featureflag/{project}/{key}` apaga a flag sem comparar a leitura. Uma exclusão no meio da edição remove o registro que a outra pessoa ainda está alterando.
 
-`GET /featureflag/{project}/all` serializa `featureflag.Entity`. `GET /featureflag/{project}/{key}` serializa `Dto` depois de `SetStrategy`. `GET /featureflag/{project}/sdk/{key}` devolve só `{"status": "true"}` ou `{"status": "false"}`, com `status` em string.
+`GET /featureflag/{project}/all` serializa `featureflag.Entity`. `GET /featureflag/{project}/{key}` serializa `Dto` depois de `SetStrategy`. `GET /featureflag/{project}/sdk/{key}` devolve só `{"status": true}` ou `{"status": false}`, com `status` booleano.
 
 O painel atual fica em `GET /dashboard/`, arquivos de `internal/dashboard/static/`. `loadFlags` em `internal/dashboard/static/app.js` lê `GET /featureflag/{project}/all`. `saveFlag`, `toggleFlag` e `deleteFlag` chamam a API da flag sem marca de versão.
 
@@ -109,7 +109,7 @@ Documento antigo sem `version`, ou com `version` 0, sai na leitura com `version`
 | --- | --- | --- |
 | `GET /featureflag/{project}/all` | `RequireReaderOrLogin` | array de `Entity`, cada item com `version` |
 | `GET /featureflag/{project}/{key}` | `RequireServiceOrLogin` | `Dto` com `active` já avaliado e `version` |
-| `GET /featureflag/{project}/sdk/{key}` | `Authorization` + `CheckPermission` SDK | `{"status":"true","version":1}` ou `{"status":"false","version":1}` |
+| `GET /featureflag/{project}/sdk/{key}` | `Authorization` + `CheckPermission` SDK | `{"status":true,"version":1}` ou `{"status":false,"version":1}` |
 
 Exemplo de item em `GET /featureflag/checkout/all`:
 
@@ -128,7 +128,7 @@ Exemplo de item em `GET /featureflag/checkout/all`:
 Exemplo de `GET /featureflag/checkout/sdk/checkout_v2`:
 
 ```json
-{ "status": "true", "version": 1 }
+{ "status": true, "version": 1 }
 ```
 
 ### `PATCH /featureflag/{project}`
@@ -260,7 +260,7 @@ func (ff Service) GetFeatureFlagBySDK(ctx context.Context, project, key string, 
 
 ### Handler e DTO
 
-- `internal/featureflag/featureflag_handle.go`: `createOrUpdate` lê `r.URL.Query().Get("force") == "true"` e passa o `Entity` de `ToDomain`, já com `Version`. Sucesso escreve `200` e JSON do `Entity` salvo. Conflito escreve `409` e JSON do `Entity` atual. `delete` lê o mesmo `force`, lê `version` do JSON quando o body existe, e chama `RemoveFeatureFlag`. Sucesso escreve `204`. Conflito escreve `409` e JSON do `Entity` atual. `getAll` já serializa `Entity`. `get` passa `version` em `DtoFromDomain`. `getFeatureFlagBySDK` escreve `{"status": "%t", "version": %d}` a partir de `flag.Active` e `flag.Version`.
+- `internal/featureflag/featureflag_handle.go`: `createOrUpdate` lê `r.URL.Query().Get("force") == "true"` e passa o `Entity` de `ToDomain`, já com `Version`. Sucesso escreve `200` e JSON do `Entity` salvo. Conflito escreve `409` e JSON do `Entity` atual. `delete` lê o mesmo `force`, lê `version` do JSON quando o body existe, e chama `RemoveFeatureFlag`. Sucesso escreve `204`. Conflito escreve `409` e JSON do `Entity` atual. `getAll` já serializa `Entity`. `get` passa `version` em `DtoFromDomain`. `getFeatureFlagBySDK` escreve o JSON de `SdkResponse` (`status` booleano e `version`) a partir de `flag.Active` e `flag.Version`.
 - `internal/featureflag/featureflag_dto.go`: `Dto` ganha `Version int \`json:"version"\``. `ToDomain` copia `version` para o `Entity`. O `DELETE` lê só o campo `version`.
 - `errorutils.WriteHTTP` continua texto puro. O `409` desta spec não passa por ele, porque o body é o registro JSON.
 - `Content-Type` do `200` e do `409` é `application/json`.

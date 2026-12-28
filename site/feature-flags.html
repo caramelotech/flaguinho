@@ -313,7 +313,7 @@
 
         <div class="http-example">
           <h3>Leitura via rota SDK</h3>
-          <p>Devolve o status avaliativo (<code>true</code>/<code>false</code> como string) e a <code>version</code>.</p>
+          <p>Devolve o status avaliativo (<code>true</code>/<code>false</code> como booleano) e a <code>version</code>.</p>
           <div class="code">
             <div class="code__bar"><span>Request</span></div>
             <pre>curl -s http://localhost:3000/featureflag/checkout/sdk/rollout_50 \
@@ -322,7 +322,7 @@
           </div>
           <div class="code">
             <div class="code__bar"><span>Response 200</span></div>
-            <pre>{<span class="tok-key">"status"</span>: <span class="tok-str">"true"</span>, <span class="tok-key">"version"</span>: 1}</pre>
+            <pre>{<span class="tok-key">"status"</span>: <span class="tok-key">true</span>, <span class="tok-key">"version"</span>: 1}</pre>
           </div>
         </div>
 

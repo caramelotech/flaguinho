@@ -386,11 +386,11 @@ func TestSpec008_22_SDKReadReturnsStatusAndVersion(t *testing.T) {
 		t.Fatalf("008-22 GET = %d %q, want 200", status, body)
 	}
 	var payload struct {
-		Status  string `json:"status"`
-		Version int    `json:"version"`
+		Status  bool `json:"status"`
+		Version int  `json:"version"`
 	}
 	decode(t, body, &payload)
-	if payload.Status != "true" || payload.Version != 1 {
+	if !payload.Status || payload.Version != 1 {
 		t.Fatalf("008-22 body = %s, want status true and version 1", body)
 	}
 }

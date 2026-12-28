@@ -28,7 +28,7 @@ runtime:
       code: |-
         test("returns the evaluated status", () => {
           expect(res.status).to.equal(200);
-          expect(res.body.status).to.be.oneOf(["true", "false"]);
+          expect(res.body.status).to.be.a("boolean");
           expect(res.body.version).to.be.a("number");
         });
 
@@ -38,7 +38,7 @@ settings:
 docs: |-
   # Get Flag For SDK
 
-  Retorna o resultado avaliado da flag e a `version`. `status` é uma string: `"true"` ou `"false"`.
+  Retorna o resultado avaliado da flag e a `version`. `status` é um booleano: `true` ou `false`.
 
   ## Autenticação
 
@@ -65,7 +65,7 @@ docs: |-
 
   | Status | Quando |
   | ------ | ------ |
-  | 200 | `{"status": "true", "version": 1}` ou `{"status": "false", "version": 1}` |
+  | 200 | `{"status": true, "version": 1}` ou `{"status": false, "version": 1}` |
   | 400 | `project` inválido |
   | 401 | Sem o header `Authorization` |
   | 403 | Token desconhecido ou token de serviço |
