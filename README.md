@@ -89,6 +89,8 @@ O `docker-compose.yml` já define tudo para desenvolvimento. Para rodar fora del
 
 `make help` lista os comandos.
 
+Antes de escrever código, leia o [`AGENTS.md`](AGENTS.md): ele descreve a arquitetura e os padrões do projeto, e vale tanto para pessoas quanto para agentes de IA. Se for criar ou alterar uma rota, veja [como os handlers leem e respondem requisições](AGENTS.md#http-handler-conventions).
+
 ## Como contribuir
 
 O [guia de contribuição](https://github.com/caramelotech/.github/blob/main/.github/CONTRIBUTING.md) da Caramelo Tech mostra o caminho do fork ao pull request. Antes de abrir o seu, rode `make ci`, que faz as mesmas validações do CI.

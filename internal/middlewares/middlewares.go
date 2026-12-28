@@ -77,7 +77,6 @@ func Authorization(h http.HandlerFunc) http.HandlerFunc {
 
 		request := r.WithContext(ctxutils.SetContext(r.Context(), KEY, clientName))
 
-		w.Header().Set("Content-Type", "application/json")
 		h.ServeHTTP(w, request)
 	}
 }

@@ -54,7 +54,34 @@ Each domain (`internal/featureflag`, `internal/contenthub`) follows the same lay
 
 **Auth model** (`internal/middlewares`): two static bearer tokens map to permissions - `SERVICE_CLIENT_AT` → `SERVICE_CLIENT` (write/admin), `SDK_CLIENT_AT` → `SDK_CLIENT` (SDK read via `/sdk/{key}` routes and the two listings; the SDK sends it via `WithToken`). `Authorization` reads the `Authorization` header and stores the resolved client name in the request context (`internal/ctxutils`); `CheckPermission` gates the handler on it. Login sessions are a JWT cookie (`internal/authutils`) issued by `/auth` and checked by `RequireLogin`, `RequireServiceOrLogin` and `RequireReaderOrLogin`. `middlewares.Authentication` is not used by any route.
 
-**Cross-cutting packages (`internal/`):** `ctxlog` (slog logger carried in context, injected by `middlewares.Logger`), `ctxutils` (typed context get/set), `errorutils` (typed errors; handlers answer through `WriteHTTP`, which hides unknown errors behind a 500, and read bodies with `DecodeJSON`), `jsonfile` (atomic writes; repositories hold the lock), `mongodb` (`Connect` and index helpers; `mongodbtest.NewDatabase` gives tests a throwaway database).
+**Cross-cutting packages (`internal/`):** `ctxlog` (slog logger carried in context, injected by `middlewares.Logger`), `ctxutils` (typed context get/set), `errorutils` (typed errors and the HTTP helpers; see "HTTP handler conventions"), `jsonfile` (atomic writes; repositories hold the lock), `mongodb` (`Connect` and index helpers; `mongodbtest.NewDatabase` gives tests a throwaway database).
+
+## HTTP handler conventions
+
+Handlers read and answer requests through the helpers in `internal/errorutils/http.go`:
+
+| Case | Use |
+| --- | --- |
+| Read a JSON body | `errorutils.DecodeJSON(r, &payload)` |
+| Answer with a JSON body | `errorutils.WriteJSON(w, status, body)` |
+| Answer without a body (201, 204) | `w.WriteHeader(status)` |
+| Answer with an error | `errorutils.WriteHTTP(w, r, err)`, then `return` |
+
+```go
+b, err := json.Marshal(DtoFromDomain(ff))
+if err != nil {
+	errorutils.WriteHTTP(w, r, err)
+	return
+}
+
+errorutils.WriteJSON(w, http.StatusOK, b)
+```
+
+- `WriteJSON` is the only place that sets `Content-Type: application/json`. Do not set it in a handler, and do not send JSON with `w.Write` or `json.NewEncoder(w)`: the response goes out as `text/plain`.
+- Marshal before writing, so a failure can still become a 500.
+- Do not add a middleware that sets the `Content-Type` for every route: the dashboard, the login page, redirects and errors are not JSON.
+- Choose the error status with a typed error: `NewValidationError` (400), `NewNotFoundError` (404) or `NewConflictError` (409). `WriteHTTP` answers 413 for an oversized body and turns any other error into a 500, with the detail only in the log.
+- Error bodies are plain text. Some older handlers write them with `w.WriteHeader` + `w.Write`; do not copy that in new code.
 
 ## HTTP reference
 

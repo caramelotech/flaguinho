@@ -243,9 +243,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusOK)
-	w.Write(b)
+	errorutils.WriteJSON(w, http.StatusOK, b)
 }
 
 func (h *Handler) me(w http.ResponseWriter, r *http.Request) {
@@ -264,7 +262,5 @@ func (h *Handler) me(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusOK)
-	w.Write(b)
+	errorutils.WriteJSON(w, http.StatusOK, b)
 }
