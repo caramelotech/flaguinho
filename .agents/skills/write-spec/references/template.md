@@ -4,7 +4,7 @@ Uma spec nova vive em `docs/specs/NNN-titulo-em-kebab.md`. O BDD vive no arquivo
 
 Specs `001`, `002` e `003` são registro histórico. Não reescreva essas três para caber neste modelo. A próxima spec usa o próximo número livre, com três dígitos.
 
-RFC continua em `docs/rfc/`. A RFC decide o banco, o tradeoff e o contrato de alto nível. A spec traduz a RFC decidida em arquivos, assinaturas, rotas e cenários. Se a RFC ainda tiver decisão aberta, a spec não começa.
+RFC continua em `docs/rfc/`. Toda issue nova passa por RFC. A RFC decide o desenho, o tradeoff e o contrato de alto nível. A spec traduz a RFC decidida em arquivos, assinaturas, rotas e cenários. Se a RFC ainda não estiver `Decidida`, a spec não começa.
 
 ## Cabeçalho
 
@@ -19,7 +19,7 @@ RFC continua em `docs/rfc/`. A RFC decide o banco, o tradeoff e o contrato de al
 - **BDD:** [NNN-titulo-em-kebab.feature](NNN-titulo-em-kebab.feature)
 ```
 
-`Rascunho` enquanto houver pergunta que muda arquivo, rota, campo, erro ou cenário. `Pronta para implementar` só quando a seção 10 estiver vazia ou cada item restante estiver marcado como débito aceito. `Implementada` depois que o código e os testes dos cenários existirem.
+`Rascunho` enquanto houver pergunta que muda arquivo, rota, campo, erro ou cenário. `Pronta para implementar` só quando a seção 10 estiver vazia ou cada item restante estiver marcado como débito aceito. `Implementada` depois que os testes dos cenários passarem, o código existir e `make ci` estiver verde.
 
 ## Seções obrigatórias
 

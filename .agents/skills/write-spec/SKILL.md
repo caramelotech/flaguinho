@@ -7,10 +7,11 @@ when-to-use: criar spec, escrever spec, atualizar spec, gerar BDD, spec de imple
 
 # Escrever spec de implementação
 
-Leia e siga estes dois arquivos antes de gravar:
+Leia e siga estes arquivos antes de gravar:
 
 - `.agents/skills/write-spec/references/template.md` — seções, status e o que entra em detalhes de implementação
 - `.agents/skills/write-spec/references/bdd.md` — formato do `.feature`
+- `.agents/skills/grill-me/SKILL.md` — blocos de perguntas com opções; o usuário seleciona ou descreve
 
 Pedido: `$ARGUMENTS`
 
@@ -18,17 +19,17 @@ Pedido: `$ARGUMENTS`
 
 Use para spec nova e para atualizar spec que já segue o modelo. Specs `001`, `002` e `003` permanecem como registro histórico, salvo se o usuário pedir para reescrever uma delas no modelo novo.
 
-RFC não é spec. Se o pedido for decisão de banco, tradeoff ou RFC, pare e diga que isso fica em `docs/rfc/`. Se existir RFC relacionada ainda sem decisão, não escreva a spec.
+RFC não é spec. Spec nova de uma issue tem RFC em `docs/rfc/`. Se essa RFC não existir ou não estiver `Decidida`, pare e peça `/rfc`. Atualizar spec que já existe não exige RFC nova. Se o pedido for só a decisão de arquitetura ou o tradeoff, pare e diga que isso fica na RFC.
 
 ## Passos
 
-1. Leia `AGENTS.md`, a RFC relacionada se houver, e as specs que a mudança toca.
+1. Leia `AGENTS.md`, a RFC decidida da entrega e as specs que a mudança toca.
 2. Leia o código atual dos arquivos que a entrega vai alterar. A spec cita caminho real, rota real e middleware real.
-3. Se faltar decisão que muda arquivo, rota, campo, default, erro ou cenário, pergunte antes de gravar. Não invente o contrato.
+3. Se faltar decisão que muda arquivo, rota, campo, default, erro ou cenário, pergunte com `grill-me` antes de gravar, em blocos de opções. Não invente o contrato.
 4. Escolha o número: liste `docs/specs/`, pegue o maior `NNN` e some 1. Arquivo novo: `docs/specs/NNN-titulo-em-kebab.md` e `docs/specs/NNN-titulo-em-kebab.feature`. Título em português, minúsculas, sem acento.
-5. Escreva os dois arquivos na mesma passagem. A spec segue o modelo. O `.feature` segue o BDD. A seção 8 da spec só aponta o `.feature` e lista os identificadores.
-6. Status `Rascunho` se a seção 10 ainda tiver pergunta aberta. Status `Pronta para implementar` só com detalhes de implementação fechados e um cenário para cada objetivo e cada erro do contrato.
-7. Não implemente código e não escreva teste Go nesta skill. Isso é `/implement-spec` e `/spec-tests`.
+5. Escreva os dois arquivos na mesma passagem. A spec segue o modelo. O `.feature` segue o BDD. A seção 8 da spec só aponta o `.feature` e lista os identificadores. O cabeçalho aponta a RFC da entrega.
+6. Status `Rascunho` se a seção 10 ainda tiver pergunta aberta. Status `Pronta para implementar` só com detalhes de implementação fechados, um cenário para cada objetivo e cada erro do contrato, e a confirmação do usuário.
+7. Não implemente código e não escreva teste nesta skill. Isso é `/tdd` e `/implement-spec`.
 8. Responda em português com os dois caminhos, o status, e as perguntas que ainda impedem implementar.
 
 ## Atualizar spec existente
