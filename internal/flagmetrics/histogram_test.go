@@ -14,13 +14,21 @@ import (
 	"github.com/caramelotech/flaguinho/internal/errorutils"
 	"github.com/caramelotech/flaguinho/internal/featureflag"
 	"github.com/caramelotech/flaguinho/internal/middlewares"
+	"github.com/google/uuid"
 )
 
 type fakeFlags struct {
 	missing bool
 }
 
-func (f fakeFlags) SaveFF(context.Context, string, featureflag.Entity) error { return nil }
+func (f fakeFlags) SaveFF(context.Context, string, featureflag.Entity) error   { return nil }
+func (f fakeFlags) CreateFF(context.Context, string, featureflag.Entity) error { return nil }
+func (f fakeFlags) SaveFFIfVersion(context.Context, string, featureflag.Entity, featureflag.Version) error {
+	return nil
+}
+func (f fakeFlags) DeleteFFIfVersion(context.Context, string, string, uuid.UUID, featureflag.Version) error {
+	return nil
+}
 func (f fakeFlags) GetAllFF(context.Context, string) (map[string]featureflag.Entity, error) {
 	return nil, nil
 }

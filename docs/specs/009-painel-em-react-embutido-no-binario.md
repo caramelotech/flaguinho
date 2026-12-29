@@ -1,6 +1,6 @@
 # 009 — Painel em React embutido no binário
 
-- **Status:** Pronta para implementar
+- **Status:** Implementada
 - **Autor:** IsaacDSC
 - **Data:** 2026-12-28
 - **RFC relacionada:** nenhuma

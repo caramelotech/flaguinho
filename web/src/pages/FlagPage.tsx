@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { NavLink, Outlet, useNavigate, useOutletContext, useParams } from "react-router";
+import { Link, NavLink, Outlet, useNavigate, useOutletContext, useParams } from "react-router";
 import { describeError, GENERIC_ERROR, hasStatus } from "../api";
 import { ConfirmDialog } from "../components/Dialog";
 import { FlagForm } from "../components/FlagForm";
@@ -165,7 +165,14 @@ function FlagDetails({ project, name }: { project: string; name: string }) {
         </p>
       )}
       {flag === undefined && !loadError && <Loading text="Carregando a flag." shape="panel" />}
-      {flag === null && <p className="empty">Esta flag não existe neste project.</p>}
+      {flag === null && (
+        <div className="empty">
+          <p>Esta flag não existe neste project.</p>
+          <Link className="btn btn--ghost" to={listPath}>
+            Voltar para as flags
+          </Link>
+        </div>
+      )}
       {flag && (
         <>
           <nav aria-label="Seções da flag">
