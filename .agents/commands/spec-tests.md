@@ -1,11 +1,11 @@
 ---
 name: spec-tests
-description: Gera os testes a partir do arquivo .feature da spec, em Go ou, para a tela do painel, em Vitest.
+description: Gera os testes do BDD antes do código, no mesmo passo de /tdd.
 argument-hint: número ou caminho da spec
 ---
 
-Siga a skill `tests-from-spec`.
+Siga a skill `tdd`.
 
-Leia `.agents/skills/tests-from-spec/SKILL.md` e `.agents/skills/write-spec/references/bdd.md`.
+Leia `.agents/skills/tdd/SKILL.md` e `.agents/skills/write-spec/references/bdd.md`.
 
 Pedido: $ARGUMENTS

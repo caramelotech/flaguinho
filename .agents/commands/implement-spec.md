@@ -1,6 +1,6 @@
 ---
 name: implement-spec
-description: Implementa o código descrito pela spec em docs/specs, sem gerar os testes do BDD.
+description: Implementa o código da spec depois dos testes de TDD e repete até make ci passar.
 argument-hint: número ou caminho da spec
 ---
 
