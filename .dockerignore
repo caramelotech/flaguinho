@@ -46,6 +46,11 @@ Thumbs.db
 # Dependencies (será baixado no build)
 vendor/
 
+# Painel: o estágio web do Dockerfile gera a tela
+web/node_modules
+internal/dashboard/dist/*
+!internal/dashboard/dist/.gitkeep
+
 # Data files (serão montados via volume)
 data/
 *.json

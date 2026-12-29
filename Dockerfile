@@ -1,3 +1,16 @@
+# Dashboard build stage
+FROM --platform=$BUILDPLATFORM node:26-alpine AS web
+
+WORKDIR /build
+
+COPY web/package.json web/package-lock.json ./web/
+RUN npm --prefix web ci
+
+# The dashboard imports the colors, logo and favicon from the site
+COPY site/assets ./site/assets
+COPY web ./web
+RUN npm --prefix web run build
+
 # Build stage
 FROM golang:1.27.5-alpine AS builder
 
@@ -13,6 +26,7 @@ RUN go mod download
 
 # Copy source code
 COPY . .
+COPY --from=web /build/internal/dashboard/dist ./internal/dashboard/dist
 
 # Build the application
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-w -s" -o server ./cmd/flaguinho

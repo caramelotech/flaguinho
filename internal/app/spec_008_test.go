@@ -1,18 +1,13 @@
 package app
 
 import (
-	"encoding/json"
 	"io"
 	"net/http"
 	"os"
-	"os/exec"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/caramelotech/flaguinho/internal/env"
-	"github.com/caramelotech/flaguinho/internal/middlewares"
 )
 
 func jsonfileAPI(t *testing.T) api {
@@ -44,19 +39,6 @@ func (a api) do(as credential, method, path, body string, headers map[string]str
 		a.t.Fatal(err)
 	}
 	return response.StatusCode, string(content)
-}
-
-func (a api) sessionCookie() string {
-	a.t.Helper()
-	a.loginReplacingTempPassword(adminEmail)
-	response, content := a.call(anonymous, "POST", "/auth/login", `{"email":"`+adminEmail+`","password":"`+newPassword+`"}`)
-	for _, cookie := range response.Cookies() {
-		if cookie.Name == middlewares.SessionCookieName {
-			return cookie.Value
-		}
-	}
-	a.t.Fatalf("login %s = %d %q, want a session cookie", adminEmail, response.StatusCode, content)
-	return ""
 }
 
 const legacyFlagID = "7c9e6679-7425-40de-944b-e07fc1f90ae7"
@@ -302,50 +284,6 @@ func TestSpec008_30_LegacyDocumentAcceptsDeleteVersion1(t *testing.T) {
 	a.expect(http.StatusNotFound, token(serviceToken), "GET", "/featureflag/checkout/checkout_v2", "")
 }
 
-func TestSpec008_31_DashboardDeleteSendsVersion(t *testing.T) {
-	result := runDashboardScenario(t, "008-31")
-	var del dashboardRequest
-	for _, req := range result.Requests {
-		if req.Method == "DELETE" {
-			del = req
-			break
-		}
-	}
-	if del.ID == "" || del.Version != 1 || del.Status != http.StatusNoContent {
-		t.Fatalf("008-31 DELETE = %+v, want the flag id, version 1 and 204", del)
-	}
-	if len(result.List) != 0 {
-		t.Fatalf("008-31 GET /all = %+v, want checkout_v2 gone", result.List)
-	}
-}
-
-func TestSpec008_32_DashboardReloadsListAfterDelete409(t *testing.T) {
-	result := runDashboardScenario(t, "008-32")
-	var conflict dashboardRequest
-	reloads := 0
-	for _, req := range result.Requests {
-		if req.Method == "DELETE" && strings.Contains(req.URL, "/featureflag/checkout/checkout_v2") && req.Status == http.StatusConflict {
-			conflict = req
-		}
-		if req.Method == "GET" && strings.HasSuffix(req.URL, "/featureflag/checkout/all") {
-			reloads++
-		}
-	}
-	if conflict.Status != http.StatusConflict {
-		t.Fatalf("008-32 DELETE = %+v, want 409", conflict)
-	}
-	if reloads < 2 {
-		t.Fatalf("008-32 GET /all count = %d, want the dashboard to reload the list", reloads)
-	}
-	if result.StatusText != "Inactive" {
-		t.Fatalf("008-32 list status = %q, want Inactive", result.StatusText)
-	}
-	listed := listedCheckoutFlag(t, mustJSON(t, result.List))
-	if listed["active"] != false || listed["version"] != float64(2) {
-		t.Fatalf("008-32 GET /all = %+v, want active false and version 2", listed)
-	}
-}
-
 func TestSpec008_17_PatchWithoutAuthReturns401(t *testing.T) {
 	a := jsonfileAPI(t)
 	createCheckoutFlag(t, a)
@@ -406,63 +344,6 @@ func TestSpec008_22_SDKReadReturnsStatusAndVersion(t *testing.T) {
 	}
 }
 
-func TestSpec008_23_DashboardEditSendsVersion(t *testing.T) {
-	result := runDashboardScenario(t, "008-23")
-	var patch dashboardRequest
-	for _, req := range result.Requests {
-		if req.Method == "PATCH" {
-			patch = req
-			break
-		}
-	}
-	if patch.ID == "" || patch.Version != 1 || patch.Status != http.StatusOK {
-		t.Fatalf("008-23 PATCH = %+v, want the flag id, version 1 and 200", patch)
-	}
-	listed := listedCheckoutFlag(t, mustJSON(t, result.List))
-	if listed["active"] != false || listed["version"] != float64(2) {
-		t.Fatalf("008-23 GET /all = %+v, want active false and version 2", listed)
-	}
-}
-
-func TestSpec008_24_DashboardReloadsListAfter409(t *testing.T) {
-	result := runDashboardScenario(t, "008-24")
-	var conflict dashboardRequest
-	reloads := 0
-	for _, req := range result.Requests {
-		if req.Method == "PATCH" && strings.Contains(req.URL, "/featureflag/checkout") && req.Status == http.StatusConflict {
-			conflict = req
-		}
-		if req.Method == "GET" && strings.HasSuffix(req.URL, "/featureflag/checkout/all") {
-			reloads++
-		}
-	}
-	if conflict.Status != http.StatusConflict {
-		t.Fatalf("008-24 PATCH = %+v, want 409", conflict)
-	}
-	if reloads < 2 {
-		t.Fatalf("008-24 GET /all count = %d, want the dashboard to reload the list", reloads)
-	}
-	if result.StatusText != "Inactive" {
-		t.Fatalf("008-24 list status = %q, want Inactive", result.StatusText)
-	}
-	listed := listedCheckoutFlag(t, mustJSON(t, result.List))
-	if listed["active"] != false || listed["version"] != float64(2) {
-		t.Fatalf("008-24 GET /all = %+v, want active false and version 2", listed)
-	}
-	if result.FormSessions != "ana, bia, caio" || !result.FormActive {
-		t.Fatalf("008-24 form = %q active %v, want what was typed", result.FormSessions, result.FormActive)
-	}
-	for _, want := range []string{"changed by someone else", "Inactive, 20% rollout (version 2)", "overwrite"} {
-		if !strings.Contains(result.FormError, want) {
-			t.Fatalf("008-24 formError = %q, want it to contain %q", result.FormError, want)
-		}
-	}
-	retried := listedCheckoutFlag(t, mustJSON(t, result.RetryList))
-	if retried["active"] != true || retried["version"] != float64(3) {
-		t.Fatalf("008-24 retry GET /all = %+v, want active true and version 3", retried)
-	}
-}
-
 func TestSpec008_33_UpdateDeletedFlagReturns404(t *testing.T) {
 	a := jsonfileAPI(t)
 	id := createCheckoutFlag(t, a)
@@ -506,84 +387,4 @@ func TestSpec008_36_WriteWithoutIDReturns409(t *testing.T) {
 	if listed["active"] != true || listed["version"] != float64(1) {
 		t.Fatalf("008-36 GET /all = %+v, want active true and version 1", listed)
 	}
-}
-
-func TestSpec008_38_DashboardReloadsListWhenFlagWasDeleted(t *testing.T) {
-	result := runDashboardScenario(t, "008-38")
-	var patch dashboardRequest
-	for _, req := range result.Requests {
-		if req.Method == "PATCH" {
-			patch = req
-		}
-	}
-	if patch.Status != http.StatusNotFound {
-		t.Fatalf("008-38 PATCH = %+v, want 404", patch)
-	}
-	if !strings.Contains(result.FormError, "was deleted by someone else") {
-		t.Fatalf("008-38 formError = %q, want the deleted message", result.FormError)
-	}
-	if len(result.List) != 0 {
-		t.Fatalf("008-38 GET /all = %+v, want checkout_v2 to stay deleted", result.List)
-	}
-}
-
-type dashboardRequest struct {
-	Method  string `json:"method"`
-	URL     string `json:"url"`
-	ID      string `json:"id"`
-	Version int    `json:"version"`
-	Status  int    `json:"status"`
-}
-
-type dashboardResult struct {
-	Requests     []dashboardRequest `json:"requests"`
-	List         []map[string]any   `json:"list"`
-	RetryList    []map[string]any   `json:"retryList"`
-	StatusText   string             `json:"statusText"`
-	FormError    string             `json:"formError"`
-	FormSessions string             `json:"formSessions"`
-	FormActive   bool               `json:"formActive"`
-}
-
-func runDashboardScenario(t *testing.T, scenario string) dashboardResult {
-	t.Helper()
-	a := jsonfileAPI(t)
-	cookie := a.sessionCookie()
-	if status, body := a.do(session(&http.Cookie{Name: middlewares.SessionCookieName, Value: cookie}), "GET", "/dashboard/", "", nil); status != http.StatusOK {
-		t.Fatalf("%s GET /dashboard/ = %d %q, want 200", scenario, status, body)
-	}
-	createCheckoutFlag(t, a)
-
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller failed")
-	}
-	root := filepath.Join(filepath.Dir(file), "..", "dashboard", "static")
-	cmd := exec.Command("node", filepath.Join(filepath.Dir(file), "testdata", "spec_008_dashboard.js"))
-	cmd.Env = append(os.Environ(),
-		"BASE_URL="+a.server.URL,
-		"COOKIE=ff_session="+cookie,
-		"SERVICE_TOKEN="+serviceToken,
-		"SCENARIO="+scenario,
-		"APP_JS="+filepath.Join(root, "app.js"),
-		"INDEX_HTML="+filepath.Join(root, "index.html"),
-	)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("%s dashboard script: %v\n%s", scenario, err, output)
-	}
-	var result dashboardResult
-	if err := json.Unmarshal(output, &result); err != nil {
-		t.Fatalf("%s dashboard output %q: %v", scenario, output, err)
-	}
-	return result
-}
-
-func mustJSON(t *testing.T, value any) string {
-	t.Helper()
-	content, err := json.Marshal(value)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(content)
 }

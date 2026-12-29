@@ -8,7 +8,7 @@ Rode estes comandos na raiz do repositório. Um agente que carrega `.agents/comm
 
 1. `/spec` escreve a spec e o BDD.
 2. `/implement-spec` implementa o código da spec fechada.
-3. `/spec-tests` gera os testes Go a partir do `.feature`.
+3. `/spec-tests` gera os testes a partir do `.feature`: Go para servidor e SDK, Vitest para o painel.
 
 RFC continua em `docs/rfc/`. A spec só começa depois que a RFC relacionada estiver decidida.
 
@@ -63,7 +63,7 @@ A spec Markdown segue estas seções:
 
 A seção 6 cita arquivo, rota, middleware, assinatura, env, índice e ordem das operações. Esse texto é o roteiro de `/implement-spec`.
 
-`/spec` não implementa código e não escreve teste Go.
+`/spec` não implementa código e não escreve teste.
 
 Skill correspondente: `/write-spec`.
 
@@ -84,7 +84,7 @@ Skill correspondente: `/implement-from-spec`.
 
 ## `/spec-tests`
 
-Gera testes Go a partir do `.feature`.
+Gera testes a partir do `.feature`. Cenário de servidor e de SDK vira teste em Go. Cenário de tela vira teste em Vitest, em `web/`.
 
 ```text
 /spec-tests 004
@@ -93,7 +93,7 @@ Gera testes Go a partir do `.feature`.
 
 Cada tag `@NNN-NN` vira pelo menos um teste. O nome ou o comentário do caso contém `NNN-NN`. O teste afirma o `Então` do cenário.
 
-Os testes seguem o padrão do repositório: `testing`, `httptest`, mocks e `mongodbtest` quando o pacote já usa isso. Servidor: `go test ./... --race`. SDK: `go -C sdk test ./... --race`.
+Os testes seguem o padrão do repositório: `testing`, `httptest`, mocks e `mongodbtest` quando o pacote já usa isso. Servidor: `go test ./... --race`. SDK: `go -C sdk test ./... --race`. Painel: Vitest com Testing Library, em `web/src/**/*.test.tsx`, com `make web-test`.
 
 Quando todos os cenários tiverem teste passando, o status da spec passa a `Implementada`.
 

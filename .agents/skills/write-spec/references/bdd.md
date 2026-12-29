@@ -1,6 +1,6 @@
 # BDD da spec
 
-O arquivo `docs/specs/NNN-titulo-em-kebab.feature` é a fonte do comportamento. Os testes Go saem dele. A spec Markdown aponta para esse arquivo e não repete os cenários.
+O arquivo `docs/specs/NNN-titulo-em-kebab.feature` é a fonte do comportamento. Os testes saem dele: em Go para servidor e SDK, em Vitest para a tela do painel. A spec Markdown aponta para esse arquivo e não repete os cenários.
 
 ## Idioma
 
@@ -59,4 +59,4 @@ Inclua cenário quando o contrato tiver o caso:
 
 ## Ligação com o teste
 
-O teste gerado depois cita a tag no nome ou no comentário do caso, no formato `NNN-NN`. Um cenário pode virar mais de um teste quando servidor e SDK observam o mesmo comportamento em pacotes diferentes. Todo cenário tem pelo menos um teste. Todo teste novo desta entrega aponta para um cenário.
+O teste gerado depois cita a tag no nome ou no comentário do caso, no formato `NNN-NN`. Cenário de tela vira teste em Vitest, em `web/`, com a tag no nome. Cenário de servidor e de SDK vira teste em Go. Um cenário pode virar mais de um teste quando servidor e SDK observam o mesmo comportamento em pacotes diferentes. Todo cenário tem pelo menos um teste. Todo teste novo desta entrega aponta para um cenário.

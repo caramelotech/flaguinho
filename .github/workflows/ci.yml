@@ -31,6 +31,13 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: web/.nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
       - name: Download dependencies
         run: go mod download
 
@@ -42,6 +49,15 @@ jobs:
             echo "$fmt_out"
             exit 1
           fi
+
+      - name: Install dashboard dependencies
+        run: npm --prefix web ci
+
+      - name: Build dashboard
+        run: npm --prefix web run build
+
+      - name: Run dashboard tests
+        run: npm --prefix web test
 
       - name: Run tests
         env:
@@ -63,8 +79,46 @@ jobs:
           govulncheck ./...
           cd sdk && govulncheck ./...
 
+  image:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Build Docker image
+        run: docker build -t flaguinho:ci .
+
+      - name: Start the server
+        env:
+          # Same local-only admin as docker-compose.yml (admin@example.com / admin)
+          ADMIN_USERS: admin@example.com:$2a$10$6/oR1gXPk4QWpxNUcyTfz.fguFrPR.vplqcNERFZz0N2p1/iFFrZO
+        run: |
+          docker run -d --name flaguinho -p 3000:3000 \
+            -e SECRET_KEY=secret \
+            -e SERVICE_CLIENT_AT=service \
+            -e SDK_CLIENT_AT=sdk \
+            -e ADMIN_USERS \
+            flaguinho:ci
+          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://localhost:3000/ping
+
+      - name: Check the dashboard and the login
+        env:
+          DASHBOARD_TEST_URL: http://localhost:3000
+        run: go test ./internal/app -run Spec009_07
+
+      - name: Show server logs
+        if: failure()
+        run: docker logs flaguinho
+
   docker:
-    needs: validate
+    needs: [validate, image]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: Docker Hub
