@@ -2,9 +2,11 @@ package featureflag
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 
+	"github.com/caramelotech/flaguinho/internal/audit"
 	"github.com/caramelotech/flaguinho/internal/ctxlog"
 	"github.com/caramelotech/flaguinho/internal/errorutils"
 	"github.com/google/uuid"
@@ -67,7 +69,7 @@ func (ff Service) create(ctx context.Context, project string, featureflag Entity
 		return Entity{}, err
 	}
 
-	ff.recordChange(ctx, actionCreated, project, featureflag.FlagName)
+	ff.recordChange(ctx, actionCreated, project, featureflag.FlagName, nil, featureflag)
 	return featureflag, nil
 }
 
@@ -82,7 +84,7 @@ func (ff Service) update(ctx context.Context, project string, current, incoming 
 		return Entity{}, fmt.Errorf("error on save in repository: %w", err)
 	}
 
-	ff.recordChange(ctx, actionUpdated, project, updated.FlagName)
+	ff.recordChange(ctx, actionUpdated, project, updated.FlagName, current, updated)
 	return updated, nil
 }
 
@@ -120,7 +122,7 @@ func (ff Service) RemoveFeatureFlag(ctx context.Context, project, key string, fl
 		return ff.conflictOrDeleteError(ctx, project, key, force, err)
 	}
 
-	ff.recordChange(ctx, actionDeleted, project, key)
+	ff.recordChange(ctx, actionDeleted, project, key, current, nil)
 	return nil
 }
 
@@ -147,10 +149,34 @@ func (ff Service) conflictOrDeleteError(ctx context.Context, project, key string
 
 // recordChange grava a auditoria de forma best-effort: uma falha aqui não
 // reverte a escrita principal nem falha a requisição do usuário, só é logada.
-func (ff Service) recordChange(ctx context.Context, action, project, entityKey string) {
-	if err := ff.auditor.RecordChange(ctx, action, project, entityKey); err != nil {
+// O instantâneo é montado antes da chamada; falha ao montar o JSON também só
+// é logada.
+func (ff Service) recordChange(ctx context.Context, action, project, entityKey string, before, after any) {
+	beforeJSON, beforeErr := snapshotJSON(before)
+	afterJSON, afterErr := snapshotJSON(after)
+	if beforeErr != nil || afterErr != nil {
+		err := beforeErr
+		if err == nil {
+			err = afterErr
+		}
+		ctxlog.GetLogger(ctx).Error("failed to record audit trail", "error", err, "action", action, "project", project, "entity_key", entityKey)
+		return
+	}
+
+	if err := ff.auditor.RecordChange(ctx, action, project, entityKey, beforeJSON, afterJSON); err != nil {
 		ctxlog.GetLogger(ctx).Error("failed to record audit trail", "error", err, "action", action, "project", project, "entity_key", entityKey)
 	}
+}
+
+func snapshotJSON(value any) (json.RawMessage, error) {
+	if value == nil {
+		return nil, nil
+	}
+	return json.Marshal(value)
+}
+
+func (ff Service) History(ctx context.Context, project, key string, page, limit int) (audit.HistoryPage, error) {
+	return ff.auditor.History(ctx, project, key, page, limit)
 }
 
 func (ff Service) GetAllFeatureFlag(ctx context.Context, project string) (map[string]Entity, error) {

@@ -1,0 +1,77 @@
+info:
+  name: Flag History
+  type: http
+  seq: 12
+  tags:
+    - read
+
+http:
+  method: GET
+  url: "{{baseUrl}}/featureflag/{{project}}/history/{{flagName}}"
+  params:
+    - name: page
+      value: "1"
+      description: "Página, a partir de 1. Omitida: 1"
+      enabled: false
+    - name: limit
+      value: "50"
+      description: "Entradas por página, de 1 a 200. Omitido: 50"
+      enabled: false
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        test("returns the flag history", () => {
+          expect(res.status).to.equal(200);
+          expect(res.body).to.have.property("entries");
+          expect(res.body).to.have.property("page");
+          expect(res.body).to.have.property("limit");
+          expect(res.body).to.have.property("total_pages");
+        });
+
+settings:
+  encodeUrl: true
+
+docs: |-
+  # Flag History
+
+  Lista as alterações da flag, da mais recente para a mais antiga, com o valor antes e o valor depois.
+
+  ## Autenticação
+
+  Herdada: token de serviço. Também aceita o cookie `ff_session`; nesse caso, `member` precisa ter acesso ao project e a senha inicial já trocada. O token de SDK recebe `401`.
+
+  ## Parâmetros de caminho
+
+  | Nome | Tipo | Obrigatório | Regras |
+  | ---- | ---- | ----------- | ------ |
+  | `project` | string | sim | `^[a-z0-9][a-z0-9-]{0,63}$`, senão 400 |
+  | `key` | string | sim | `flag_name` da flag |
+
+  ## Query
+
+  | Nome | Tipo | Obrigatório | Regras |
+  | ---- | ---- | ----------- | ------ |
+  | `page` | inteiro | não | A partir de 1. Omitido: 1. Inválido: 400 `invalid history query` |
+  | `limit` | inteiro | não | De 1 a 200. Omitido: 50. Fora da faixa: 400 `invalid history query` |
+
+  A flag não precisa existir. Nome que nunca teve evento, ou flag apagada, devolve lista vazia ou o histórico já gravado.
+
+  ## Respostas
+
+  | Status | Quando |
+  | ------ | ------ |
+  | 200 | `entries`, `page`, `limit` e `total_pages` |
+  | 400 | `project` inválido, `key` vazia ou query inválida |
+  | 401 | Sem token de serviço nem sessão válida, ou token de SDK |
+  | 403 | Na sessão: sem acesso ao project ou troca de senha pendente |
+
+  ## Efeitos colaterais
+
+  Nenhum (somente leitura).

@@ -90,6 +90,7 @@ func TestContentHubService_RemoveContentHub(t *testing.T) {
 			name: "should remove content hub",
 			key:  "test1",
 			behavior: func(key string) {
+				repository.EXPECT().GetContentHub(gomock.Any(), key).Return(Entity{Variable: key, Value: "novo"}, nil)
 				repository.EXPECT().DeleteContentHub(gomock.Any(), key).Return(nil)
 			},
 			wantErr: false,
@@ -98,6 +99,7 @@ func TestContentHubService_RemoveContentHub(t *testing.T) {
 			name: "should return error on repository failure",
 			key:  "test1",
 			behavior: func(key string) {
+				repository.EXPECT().GetContentHub(gomock.Any(), key).Return(Entity{Variable: key}, nil)
 				repository.EXPECT().DeleteContentHub(gomock.Any(), key).Return(errors.New("repository error"))
 			},
 			wantErr: true,

@@ -8,4 +8,6 @@ const (
 	project   = "project"
 	entityKey = "entity_key"
 	createdAt = "created_at"
+	before    = "before"
+	after     = "after"
 )

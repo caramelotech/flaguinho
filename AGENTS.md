@@ -44,11 +44,11 @@ Request flow: `cmd/flaguinho/main.go` → `internal/app.NewRouter` registers the
 
 Every route is also served under `/v1`. `internal/health` owns `/ping`, `/ready` and `/metrics` (`expvar`, fed by `middlewares.Logger`).
 
-`internal/auth` (login), `internal/user` (accounts, roles and per-project permissions), `internal/dashboard` (embeds and serves the admin panel built from `web/`) and `internal/audit` (change log, used by the services and without routes) support the two domains.
+`internal/auth` (login), `internal/user` (accounts, roles and per-project permissions), `internal/dashboard` (embeds and serves the admin panel built from `web/`) and `internal/audit` (change log used by the services; flag and content history routes read the `audit_log`) support the two domains.
 
 Each domain (`internal/featureflag`, `internal/contenthub`) follows the same layering:
 
-- `*_handle.go` - HTTP handlers; owns its route table and URL prefix. Admin routes in both domains are wrapped with `middlewares.RequireServiceOrLogin`, except the routes the SDKs read (`GET /featureflag/{project}/all`, `GET /contenthubs`, `GET /contenthub/sdk/{key}`), which use `middlewares.RequireReaderOrLogin` to also accept `SDK_CLIENT_AT`; Content Hub has no project, so its writes also need the admin role (`middlewares.RequireAdmin`); only the flag SDK route (`/featureflag/{project}/sdk/{key}`) uses `middlewares.Authorization` + `middlewares.CheckPermission(...)`.
+- `*_handle.go` - HTTP handlers; owns its route table and URL prefix. Admin routes in both domains are wrapped with `middlewares.RequireServiceOrLogin`, except the routes the SDKs read (`GET /featureflag/{project}/all`, `GET /contenthubs`, `GET /contenthub/sdk/{key}`), which use `middlewares.RequireReaderOrLogin` to also accept `SDK_CLIENT_AT`; Content Hub has no project, so its writes also need the admin role (`middlewares.RequireAdmin`); only the flag SDK route (`/featureflag/{project}/sdk/{key}`) uses `middlewares.Authorization` + `middlewares.CheckPermission(...)`. The history routes `GET /featureflag/{project}/history/{key}` and `GET /contenthub/history/{key}` sit on those same handler tables, use the read permission of the flag or the content key, and read the `audit_log`.
 
 **Updates via polling:**
 - There is no server-push channel - flag changes are picked up by the SDK on its next poll. The service layer just persists to the repository on create/update; there is no pub/sub or SSE.
