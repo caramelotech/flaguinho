@@ -1,6 +1,6 @@
 # 010 — Histórico com valor antes e depois
 
-- **Status:** Rascunho
+- **Status:** Implementada
 - **Autor:** IsaacDSC
 - **Data:** 2026-12-29
 - **RFC relacionada:** [RFC 002](../rfc/002-historico-com-valor-antes-e-depois.md)
@@ -24,14 +24,14 @@ Restrições que o código já impõe: auth por rota, corpo limitado a 1 MiB, pe
 **Objetivos**
 - Gravar, em cada alteração de flag e de Content Hub que hoje chama `RecordChange`, o instantâneo antes e o instantâneo depois no `audit_log`.
 - Na criação, gravar `before` nulo. Na remoção, gravar `after` nulo.
-- Expor `GET /featureflag/{project}/{key}/history` com a mesma permissão de `GET /featureflag/{project}/{key}`.
-- Expor `GET /contenthub/{key}/history` com a mesma permissão de `GET /contenthub/{key}`.
+- Expor `GET /featureflag/{project}/history/{key}` com a mesma permissão de `GET /featureflag/{project}/{key}`.
+- Expor `GET /contenthub/history/{key}` com a mesma permissão de `GET /contenthub/{key}`.
 - Paginar as duas consultas com `page`, `limit` e `total_pages`, da entrada mais recente para a mais antiga.
 - Devolver em cada entrada só `email`, `action`, `created_at`, `before` e `after`.
 - Manter consultável o histórico de flag ou conteúdo apagado, inclusive depois de recriar o mesmo nome ou a mesma chave.
 - Devolver lista vazia quando o nome ou a chave nunca teve evento.
 - Responder as duas rotas com `REPOSITORY_TYPE=jsonfile` e com `REPOSITORY_TYPE=mongodb`.
-- Mostrar a aba Histórico em `/dashboard/flags/{project}/{flag}/history`, com quem, quando, a ação e o antes e o depois.
+- Mostrar a aba Histórico em `/dashboard/flags/{project}/{flag}/history`, com quem, quando e a ação. O antes e o depois abrem ao clicar na entrada.
 - Manter a gravação da trilha em melhor-esforço: falha na trilha não desfaz a escrita de negócio.
 
 **Não-objetivos**
@@ -74,7 +74,7 @@ sequenceDiagram
     participant Painel
     participant API
     Pessoa->>Painel: abre a aba Historico da flag
-    Painel->>API: GET /v1/featureflag/checkout/checkout_v2/history
+    Painel->>API: GET /v1/featureflag/checkout/history/checkout_v2
     API-->>Painel: entradas da mais recente para a mais antiga
     Painel-->>Pessoa: quem quando acao before e after
 ```
@@ -85,7 +85,7 @@ A escrita de negócio é a que vale. O evento entra só depois dela ter sucesso.
 
 As duas rotas também valem sob `/v1`. Não há env nova. O SDK não muda.
 
-### 5.1 `GET /featureflag/{project}/{key}/history`
+### 5.1 `GET /featureflag/{project}/history/{key}`
 
 Auth: `RequireServiceOrLogin`, `requirePasswordChanged` e `requireProjectAccess`, os mesmos de `GET /featureflag/{project}/{key}`.
 
@@ -153,7 +153,7 @@ Ordem: `created_at` decrescente. Empate de horário desempata pelo `id` do event
 
 Falha de leitura da trilha: `500` e `internal server error`.
 
-### 5.2 `GET /contenthub/{key}/history`
+### 5.2 `GET /contenthub/history/{key}`
 
 Auth: `RequireServiceOrLogin` e `requirePasswordChanged`, os mesmos de `GET /contenthub/{key}`. Qualquer login válido consulta, inclusive member. A escrita de conteúdo continua exigindo `RequireAdmin`.
 
@@ -197,7 +197,7 @@ A chave vem só de `PathValue("key")`. `?key=` não troca a chave desta rota. Ch
 
 ### 5.3 Painel
 
-A rota da tela é `/dashboard/flags/{project}/{flag}/history`. A aba Histórico fica ao lado de Visão geral e Métricas, e só aparece enquanto a página consegue carregar a flag. Cada entrada mostra o email, o horário, a ação e o antes e o depois. A aba pede `limit=50` e a página atual, começando em 1. Com mais de uma página, Anterior e Próxima mudam a página. Histórico vazio mostra `Esta flag ainda não tem alterações registradas.` Entrada com `before` e `after` nulos mostra `Esta entrada não tem o valor antes e o valor depois.` Quando o instantâneo é `null`, o lugar dele mostra `Sem valor`. A ação aparece como `Criada`, `Alterada` ou `Removida`. O painel não ganha tela de histórico de conteúdo.
+A rota da tela é `/dashboard/flags/{project}/{flag}/history`. A aba Histórico fica ao lado de Visão geral e Métricas, e só aparece enquanto a página consegue carregar a flag. Cada entrada mostra o email, o horário e a ação. O antes e o depois ficam fechados e só aparecem quando a pessoa abre essa linha. A aba pede `limit=50` e a página atual, começando em 1. Com mais de uma página, Anterior e Próxima mudam a página. Histórico vazio mostra `Esta flag ainda não tem alterações registradas.` Entrada com `before` e `after` nulos mostra `Esta entrada não tem o valor antes e o valor depois.` Quando o instantâneo é `null`, o lugar dele mostra `Sem valor`. A ação aparece como `Criada`, `Alterada` ou `Removida`. O painel não ganha tela de histórico de conteúdo.
 
 ## 6. Detalhes de implementação
 
@@ -256,7 +256,7 @@ Os dois serviços ganham `History`, que delega ao auditor do próprio domínio. 
 `internal/featureflag/featureflag_handle.go` registra:
 
 ```go
-"GET /featureflag/{project}/{key}/history": middlewares.RequireServiceOrLogin(handler.requirePasswordChanged(handler.requireProjectAccess(handler.history))),
+"GET /featureflag/{project}/history/{key}": middlewares.RequireServiceOrLogin(handler.requirePasswordChanged(handler.requireProjectAccess(handler.history))),
 ```
 
 O handler valida o project, exige `key`, chama `audit.ParseHistoryQuery`, chama `Service.History` e responde com `errorutils.WriteJSON`.
@@ -264,21 +264,21 @@ O handler valida o project, exige `key`, chama `audit.ParseHistoryQuery`, chama 
 `internal/contenthub/contenthub_handle.go` registra:
 
 ```go
-"GET /contenthub/{key}/history": middlewares.RequireServiceOrLogin(handler.requirePasswordChanged(handler.history)),
+"GET /contenthub/history/{key}": middlewares.RequireServiceOrLogin(handler.requirePasswordChanged(handler.history)),
 ```
 
-A rota é mais específica que `GET /contenthub/{key}` e não usa `contentKey`, então `?key=` não altera o path. `NewRouter` não muda: as rotas continuam nas tabelas dos dois handlers. `NewFeatureFlagHandler` e `NewContenthubHandler` mantêm a assinatura atual.
+O segmento fixo `history` vem antes da chave, no mesmo formato de `/sdk/{key}`, para o `ServeMux` não conflitar com a rota do SDK. A rota não usa `contentKey`, então `?key=` não altera o path. `NewRouter` não muda: as rotas continuam nas tabelas dos dois handlers. `NewFeatureFlagHandler` e `NewContenthubHandler` mantêm a assinatura atual.
 
 ### 6.6 Painel — `web/`
 
-`web/src/App.tsx` ganha a rota filha `history` em `flags/:project/:flag`. `FlagPage` ganha o `NavLink` Histórico para `history`. `FlagHistoryTab` lê o contexto da flag e renderiza `web/src/components/FlagHistory.tsx`. O componente chama `GET /featureflag/{project}/{flag}/history?page={page}&limit=50` por `session.call`, que já prefixa `/v1` em `web/src/api.ts`. Textos, paginação e estados vazios seguem a seção 5.3. Falha de carga usa o mesmo `LoadError` das outras leituras da página. Flag inexistente continua mostrando `Esta flag não existe neste project.` e não mostra a aba.
+`web/src/App.tsx` ganha a rota filha `history` em `flags/:project/:flag`. `FlagPage` ganha o `NavLink` Histórico para `history`. `FlagHistoryTab` lê o contexto da flag e renderiza `web/src/components/FlagHistory.tsx`. O componente chama `GET /featureflag/{project}/history/{flag}?page={page}&limit=50` por `session.call`, que já prefixa `/v1` em `web/src/api.ts`. Textos, paginação e estados vazios seguem a seção 5.3. Falha de carga usa o mesmo `LoadError` das outras leituras da página. Flag inexistente continua mostrando `Esta flag não existe neste project.` e não mostra a aba.
 
 ### 6.7 Bruno, site e `AGENTS.md`
 
-- `.bruno/feature-flags/history.yml`: `GET /featureflag/{project}/{flag}/history`, com `page` e `limit` opcionais. Auth de serviço ou login. SDK recebe `401`.
-- `.bruno/content-hub/history.yml`: `GET /contenthub/{key}/history`, mesma query. Qualquer login válido. Escrita de conteúdo continua admin.
-- `site/feature-flags.html`: a tabela de rotas ganha `GET /featureflag/{project}/{key}/history`, com a auth de leitura da flag e a paginação.
-- `site/content-hub.html`: a tabela ganha `GET /contenthub/{key}/history`. A nota de autenticação diz que a consulta aceita qualquer login e que a escrita continua só de admin.
+- `.bruno/feature-flags/history.yml`: `GET /featureflag/{project}/history/{flag}`, com `page` e `limit` opcionais. Auth de serviço ou login. SDK recebe `401`.
+- `.bruno/content-hub/history.yml`: `GET /contenthub/history/{key}`, mesma query. Qualquer login válido. Escrita de conteúdo continua admin.
+- `site/feature-flags.html`: a tabela de rotas ganha `GET /featureflag/{project}/history/{key}`, com a auth de leitura da flag e a paginação.
+- `site/content-hub.html`: a tabela ganha `GET /contenthub/history/{key}`. A nota de autenticação diz que a consulta aceita qualquer login e que a escrita continua só de admin.
 - `AGENTS.md`: `internal/audit` deixa de ser descrito como trilha sem rotas. As rotas de histórico ficam nas tabelas de flag e de conteúdo e leem o `audit_log`.
 
 `examples/` e `sdk/` não mudam. Os mocks `noopAuditor` e os `Auditor` de teste acompanham a assinatura nova quando a implementação começar. Esta spec não escreve esses testes.

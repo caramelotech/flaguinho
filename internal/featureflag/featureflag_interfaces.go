@@ -2,7 +2,9 @@ package featureflag
 
 import (
 	"context"
+	"encoding/json"
 
+	"github.com/caramelotech/flaguinho/internal/audit"
 	"github.com/google/uuid"
 )
 
@@ -21,5 +23,6 @@ type Adapter interface {
 // Auditor grava uma alteração de negócio na trilha de auditoria (email é lido
 // do contexto pelo próprio implementador). Satisfeita por *audit.Service.
 type Auditor interface {
-	RecordChange(ctx context.Context, action, project, entityKey string) error
+	RecordChange(ctx context.Context, action, project, entityKey string, before, after json.RawMessage) error
+	History(ctx context.Context, project, entityKey string, page, limit int) (audit.HistoryPage, error)
 }

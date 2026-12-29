@@ -1,0 +1,78 @@
+info:
+  name: Content History
+  type: http
+  seq: 6
+  tags:
+    - read
+
+http:
+  method: GET
+  url: "{{baseUrl}}/contenthub/history/{{contentKey}}"
+  params:
+    - name: page
+      value: "1"
+      description: "Página, a partir de 1. Omitida: 1"
+      enabled: false
+    - name: limit
+      value: "50"
+      description: "Entradas por página, de 1 a 200. Omitido: 50"
+      enabled: false
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        test("returns the content history", () => {
+          expect(res.status).to.equal(200);
+          expect(res.body).to.have.property("entries");
+          expect(res.body).to.have.property("page");
+          expect(res.body).to.have.property("limit");
+          expect(res.body).to.have.property("total_pages");
+        });
+
+settings:
+  encodeUrl: true
+
+docs: |-
+  # Content History
+
+  Lista as alterações do conteúdo, da mais recente para a mais antiga, com o valor antes e o valor depois.
+
+  ## Autenticação
+
+  Herdada: token de serviço. Também aceita o cookie `ff_session` de qualquer login válido, inclusive `member`, com a senha inicial já trocada. O token de SDK recebe `401`. A escrita de conteúdo continua só de admin.
+
+  ## Parâmetros de caminho
+
+  | Nome | Tipo | Obrigatório | Regras |
+  | ---- | ---- | ----------- | ------ |
+  | `key` | string | sim | Chave do conteúdo. `?key=` não troca a chave desta rota |
+
+  ## Query
+
+  | Nome | Tipo | Obrigatório | Regras |
+  | ---- | ---- | ----------- | ------ |
+  | `page` | inteiro | não | A partir de 1. Omitido: 1. Inválido: 400 `invalid history query` |
+  | `limit` | inteiro | não | De 1 a 200. Omitido: 50. Fora da faixa: 400 `invalid history query` |
+
+  O conteúdo não precisa existir. Chave que nunca teve evento, ou conteúdo apagado, devolve lista vazia ou o histórico já gravado.
+
+  ## Respostas
+
+  Respostas de sucesso usam `Content-Type: application/json`.
+
+  | Status | Quando |
+  | ------ | ------ |
+  | 200 | `entries`, `page`, `limit` e `total_pages` |
+  | 400 | Chave vazia ou query inválida |
+  | 401 | Sem token de serviço nem sessão válida, ou token de SDK |
+  | 403 | Na sessão: troca de senha pendente |
+
+  ## Efeitos colaterais
+
+  Nenhum (somente leitura).

@@ -16,13 +16,17 @@ func (r *fakeRepository) Record(ctx context.Context, entry Entity) error {
 	return nil
 }
 
+func (r *fakeRepository) History(ctx context.Context, domain, project, entityKey string, page, limit int) ([]Entity, int, error) {
+	return nil, 0, nil
+}
+
 func TestService_RecordChange(t *testing.T) {
 	t.Run("reads the email from the context set by the login middleware", func(t *testing.T) {
 		repo := &fakeRepository{}
 		svc := NewAuditService(repo, "feature_flag")
 
 		ctx := ctxutils.SetContext(context.Background(), ctxutils.EMAIL_KEY, "alice@example.com")
-		if err := svc.RecordChange(ctx, ActionUpdated, "checkout", "new-flag"); err != nil {
+		if err := svc.RecordChange(ctx, ActionUpdated, "checkout", "new-flag", nil, nil); err != nil {
 			t.Fatalf("RecordChange() unexpected error = %v", err)
 		}
 
@@ -40,7 +44,7 @@ func TestService_RecordChange(t *testing.T) {
 		repo := &fakeRepository{}
 		svc := NewAuditService(repo, "content_hub")
 
-		if err := svc.RecordChange(context.Background(), ActionDeleted, "", "some-key"); err != nil {
+		if err := svc.RecordChange(context.Background(), ActionDeleted, "", "some-key", nil, nil); err != nil {
 			t.Fatalf("RecordChange() unexpected error = %v", err)
 		}
 

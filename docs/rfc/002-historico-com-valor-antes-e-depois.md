@@ -23,7 +23,7 @@ A issue 9 pede guardar o valor antes e depois de cada alteração e expor uma ro
 ## 2. Objetivo
 
 - Gravar, em cada alteração de negócio já auditada de flag e de Content Hub, o valor antes e o valor depois.
-- Expor `GET /featureflag/{project}/{key}/history` e `GET /contenthub/{key}/history` para consultar o histórico.
+- Expor `GET /featureflag/{project}/history/{key}` e `GET /contenthub/history/{key}` para consultar o histórico.
 - Mostrar o histórico da flag no painel, numa aba Histórico da página da flag, para a operação da fase 1 não depender de `curl`.
 - Deixar o histórico do Content Hub consultável pela rota, sem tela nesta entrega.
 - Manter a consulta do histórico da flag na mesma permissão de leitura da configuração da flag: token de serviço ou login, senha já trocada, e membro só no project liberado. O token do SDK fica de fora.
@@ -194,13 +194,13 @@ No mesmo dia, IsaacDSC decidiu que o histórico de conteúdo fica só na rota. O
 
 Também em 2026-12-29, IsaacDSC decidiu que a consulta do histórico do conteúdo segue a mesma permissão de leitura da chave. Entram o token de serviço e o login, depois da troca de senha. O token do SDK não consulta o histórico. A escrita de conteúdo continua só para administrador.
 
-No mesmo dia, IsaacDSC decidiu as rotas `GET /featureflag/{project}/{key}/history` e `GET /contenthub/{key}/history`. Cada histórico fica junto da entidade que a página e a API já leem.
+No mesmo dia, IsaacDSC decidiu as rotas `GET /featureflag/{project}/{key}/history` e `GET /contenthub/{key}/history`. Cada histórico fica junto da entidade que a página e a API já leem. Também em 2026-12-29, na implementação, IsaacDSC confirmou trocar essas rotas para `GET /featureflag/{project}/history/{key}` e `GET /contenthub/history/{key}`. O sufixo `/{key}/history` conflitava no `ServeMux` com `/sdk/{key}`, porque os dois padrões aceitam `/sdk/history`. O segmento fixo `history` antes da chave evita esse conflito.
 
 Também em 2026-12-29, IsaacDSC decidiu que o antes e o depois entram no `audit_log` já existente, sempre em append. Cada alteração acrescenta um evento novo. Nenhum evento antigo é reescrito. A consulta lê só essa fonte. Entrada antiga continua com `before` e `after` nulos. Não nasce `history_log`.
 
 Também em 2026-12-29, IsaacDSC pediu ajustar a regra do `audit_log` para o que o histórico precisa. A trilha continua sendo a única fonte, nos dois armazenamentos. Cada evento novo guarda os campos atuais e mais `before` e `after`. A consulta filtra domínio, project e chave, ordena do mais recente para o mais antigo e pagina. Entrada antiga permanece legível, com `before` e `after` nulos. Arquivo JSON e MongoDB gravam e respondem o histórico. Não há `history_disabled`.
 
-Também em 2026-12-29, IsaacDSC decidiu que, depois de apagar a flag, `GET /featureflag/{project}/{key}/history` continua devolvendo o histórico desse nome, inclusive se a flag for recriada. A remoção entra na linha do tempo. O instantâneo guarda a identidade, então os ciclos aparecem separados.
+Também em 2026-12-29, IsaacDSC decidiu que, depois de apagar a flag, `GET /featureflag/{project}/history/{key}` continua devolvendo o histórico desse nome, inclusive se a flag for recriada. A remoção entra na linha do tempo. O instantâneo guarda a identidade, então os ciclos aparecem separados.
 
 No mesmo dia, IsaacDSC decidiu que um nome de flag que nunca teve alteração devolve lista vazia.
 
@@ -251,7 +251,7 @@ A consulta do histórico da flag exige token de serviço ou login, com a senha j
 
 A consulta do histórico do conteúdo exige token de serviço ou login, com a senha já trocada, como a leitura da chave. Qualquer login válido consulta, inclusive membro. O token do SDK recebe recusa. A escrita de conteúdo continua só para administrador.
 
-A consulta da flag é `GET /featureflag/{project}/{key}/history`, por project e nome, da entrada mais recente para a mais antiga. A consulta do conteúdo é `GET /contenthub/{key}/history`, por chave, com a mesma ordem, o mesmo limite e a mesma paginação. A consulta aceita `page` e `limit`. Sem `page`, usa 1. Sem `limit`, usa 50. O teto de `limit` é 200. A resposta devolve `entries`, `page`, `limit` e `total_pages`. Cada entrada devolve `email`, `action`, `created_at`, `before` e `after`. Entrada antiga traz `before` e `after` vazios. Entradas empatadas no horário desempatam pela identidade da entrada. Limite fora de 1 a 200 responde `400`. `page` menor que 1 responde `400`. `page` acima de `total_pages` devolve `entries` vazias. Uma alteração nova no topo pode repetir ou pular item entre páginas.
+A consulta da flag é `GET /featureflag/{project}/history/{key}`, por project e nome, da entrada mais recente para a mais antiga. A consulta do conteúdo é `GET /contenthub/history/{key}`, por chave, com a mesma ordem, o mesmo limite e a mesma paginação. A consulta aceita `page` e `limit`. Sem `page`, usa 1. Sem `limit`, usa 50. O teto de `limit` é 200. A resposta devolve `entries`, `page`, `limit` e `total_pages`. Cada entrada devolve `email`, `action`, `created_at`, `before` e `after`. Entrada antiga traz `before` e `after` vazios. Entradas empatadas no horário desempatam pela identidade da entrada. Limite fora de 1 a 200 responde `400`. `page` menor que 1 responde `400`. `page` acima de `total_pages` devolve `entries` vazias. Uma alteração nova no topo pode repetir ou pular item entre páginas.
 
 O `audit_log` continua sendo a única fonte do histórico, no arquivo `audit_log` e na collection `audit_log`.
 
@@ -272,7 +272,7 @@ Com `REPOSITORY_TYPE=jsonfile` e com `REPOSITORY_TYPE=mongodb`, as rotas de hist
 
 Depois de apagar a flag, a consulta desse project e nome continua devolvendo o histórico, inclusive a remoção e uma recriação posterior. A página da flag some quando a flag é apagada; a rota continua consultável. Um nome que nunca teve alteração devolve lista vazia.
 
-Com `REPOSITORY_TYPE=jsonfile`, `GET /featureflag/{project}/{key}/history` e `GET /contenthub/{key}/history` respondem o histórico gravado no arquivo `audit_log`.
+Com `REPOSITORY_TYPE=jsonfile`, `GET /featureflag/{project}/history/{key}` e `GET /contenthub/history/{key}` respondem o histórico gravado no arquivo `audit_log`.
 
 A consulta de conteúdo segue as mesmas regras da flag. Conteúdo apagado continua consultável, inclusive depois de recriar a chave. Chave que nunca existiu devolve lista vazia.
 

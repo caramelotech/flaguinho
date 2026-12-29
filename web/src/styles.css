@@ -1556,3 +1556,69 @@ td.actions {
     text-align: center;
   }
 }
+
+.history {
+  display: grid;
+  gap: var(--ct-e2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.history__entry {
+  padding: 0;
+}
+
+.history__summary {
+  display: flex;
+  align-items: center;
+  gap: var(--ct-e2);
+  padding: var(--ct-e3) var(--ct-e4);
+  cursor: pointer;
+  list-style: none;
+}
+
+.history__summary::-webkit-details-marker {
+  display: none;
+}
+
+.history__chevron {
+  flex: none;
+  transition: transform 160ms ease-out;
+}
+
+.history__entry details[open] .history__chevron {
+  transform: rotate(90deg);
+}
+
+.history__entry details > :not(summary) {
+  padding: 0 var(--ct-e4) var(--ct-e4);
+}
+
+.history__entry p {
+  margin: 0;
+}
+
+.history__snapshots {
+  display: grid;
+  gap: var(--ct-e4);
+}
+
+.history__snapshots h3 {
+  margin: 0 0 var(--ct-e2);
+  color: var(--ct-texto-suave);
+  font-size: var(--ct-texto-m);
+  font-weight: 400;
+}
+
+.history__snapshots pre {
+  margin: 0;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+
+@media (min-width: 48rem) {
+  .history__snapshots {
+    grid-template-columns: 1fr 1fr;
+  }
+}

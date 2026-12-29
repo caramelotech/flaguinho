@@ -17,6 +17,14 @@ export type FakeFlag = {
   created_at: string;
 };
 
+export type HistoryEntry = {
+  email: string;
+  action: string;
+  created_at: string;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
+};
+
 export type RecordedCall = {
   method: string;
   path: string;
@@ -43,6 +51,7 @@ export class FakeApi {
   session: string | null = null;
   calls: RecordedCall[] = [];
   metrics = new Map<string, { true: number; false: number; total: number; at: string }[]>();
+  history = new Map<string, HistoryEntry[]>();
   private overrides: Override[] = [];
   private nextId = 1;
 
@@ -62,6 +71,7 @@ export class FakeApi {
     this.session = null;
     this.calls = [];
     this.metrics = new Map();
+    this.history = new Map();
     this.overrides = [];
     this.nextId = 10;
   }
@@ -98,7 +108,7 @@ export class FakeApi {
     }
     const response = override
       ? text(override.status, override.body)
-      : this.route(method, path, body);
+      : this.route(method, path, body, url.search);
     this.calls.push({ method, path, search: url.search, body, status: response.status });
     return response;
   }
@@ -112,7 +122,7 @@ export class FakeApi {
     return override;
   }
 
-  private route(method: string, path: string, body: any): Response {
+  private route(method: string, path: string, body: any, search: string): Response {
     if (method === "POST" && path === "/auth/login") return this.login(body);
     if (method === "POST" && path === "/auth/logout") {
       this.session = null;
@@ -136,6 +146,10 @@ export class FakeApi {
     }
     const metrics = path.match(/^\/featureflag\/([^/]+)\/metrics\/([^/]+)$/);
     if (method === "GET" && metrics) return this.histogram(decodeURIComponent(metrics[1]), decodeURIComponent(metrics[2]));
+    const history = path.match(/^\/featureflag\/([^/]+)\/history\/([^/]+)$/);
+    if (method === "GET" && history) {
+      return this.flagHistory(current, decodeURIComponent(history[1]), decodeURIComponent(history[2]), search);
+    }
 
     if (current.role !== "admin" && path.startsWith("/users")) return text(403, "admin role required");
     if (method === "GET" && path === "/users") return json(200, this.users.map(publicUser));
@@ -213,6 +227,22 @@ export class FakeApi {
       list.filter((item) => item.flag_name !== name),
     );
     return empty(204);
+  }
+
+  private flagHistory(current: FakeUser, project: string, name: string, search: string) {
+    if (!this.canAccess(current, project)) return text(403, "no access to this project");
+    const params = new URLSearchParams(search);
+    const page = Number(params.get("page") ?? "1");
+    const limit = Number(params.get("limit") ?? "50");
+    const entries = this.history.get(`${project}/${name}`) ?? [];
+    const totalPages = entries.length === 0 ? 0 : Math.ceil(entries.length / limit);
+    const start = (page - 1) * limit;
+    return json(200, {
+      entries: page > totalPages ? [] : entries.slice(start, start + limit),
+      page,
+      limit,
+      total_pages: totalPages,
+    });
   }
 
   private histogram(project: string, name: string) {

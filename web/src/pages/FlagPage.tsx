@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useNavigate, useOutletContext, useParams } from 
 import { describeError, GENERIC_ERROR, hasStatus } from "../api";
 import { ConfirmDialog } from "../components/Dialog";
 import { FlagForm } from "../components/FlagForm";
+import { FlagHistory } from "../components/FlagHistory";
 import { FlagMetrics } from "../components/FlagMetrics";
 import { LoadError } from "../components/LoadError";
 import { Loading } from "../components/Loading";
@@ -185,6 +186,9 @@ function FlagDetails({ project, name }: { project: string; name: string }) {
               <li>
                 <NavLink to="metrics">Métricas</NavLink>
               </li>
+              <li>
+                <NavLink to="history">Histórico</NavLink>
+              </li>
             </ul>
           </nav>
           <Outlet context={{ project, flag } satisfies FlagContext} />
@@ -265,6 +269,11 @@ function Reach({ value }: { value: number | null }) {
 export function FlagMetricsTab() {
   const { project, flag } = useOutletContext<FlagContext>();
   return <FlagMetrics project={project} name={flag.flag_name} />;
+}
+
+export function FlagHistoryTab() {
+  const { project, flag } = useOutletContext<FlagContext>();
+  return <FlagHistory project={project} name={flag.flag_name} />;
 }
 
 function formatDate(text: string): string {

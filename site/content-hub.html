@@ -86,6 +86,11 @@
                 <td>path</td>
               </tr>
               <tr>
+                <td><code>GET /contenthub/history/{key}</code></td>
+                <td>Histórico do conteúdo, com <code>page</code> e <code>limit</code></td>
+                <td>path</td>
+              </tr>
+              <tr>
                 <td><code>GET /contenthub/sdk/{key}</code></td>
                 <td>Leitura via SDK</td>
                 <td>path</td>
@@ -103,7 +108,8 @@
           <strong>Autenticação:</strong> envie <code>Authorization</code> com o valor de <code>SERVICE_CLIENT_AT</code>
           (<code>service</code> nos exemplos). A lista e
           <code>/contenthub/sdk/{key}</code> também aceitam <code>SDK_CLIENT_AT</code> (<code>sdk</code>).
-          No login, qualquer usuário lê, mas só <code>admin</code> cria, altera e remove.
+          No login, qualquer usuário lê, inclusive o histórico em <code>GET /contenthub/history/{key}</code>,
+          mas só <code>admin</code> cria, altera e remove.
         </div>
 
         <div class="callout callout--warn">

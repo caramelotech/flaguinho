@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 
+	"github.com/caramelotech/flaguinho/internal/audit"
 	"github.com/caramelotech/flaguinho/internal/ctxutils"
 	"github.com/caramelotech/flaguinho/internal/errorutils"
 	"github.com/caramelotech/flaguinho/internal/middlewares"
@@ -39,12 +40,13 @@ func NewFeatureFlagHandler(service *Service, checker ProjectAccessChecker) *Hand
 	handler.service = service
 	handler.checker = checker
 	handler.routes = map[string]func(w http.ResponseWriter, r *http.Request){
-		"GET /featureflag/projects":                        middlewares.RequireServiceOrLogin(handler.requirePasswordChanged(handler.listProjects)),
-		fmt.Sprintf("PATCH %s", featureFlagPrefix):         middlewares.RequireServiceOrLogin(handler.requirePasswordChanged(handler.requireProjectAccess(handler.createOrUpdate))),
-		fmt.Sprintf("DELETE %s/{key}", featureFlagPrefix):  middlewares.RequireServiceOrLogin(handler.requirePasswordChanged(handler.requireProjectAccess(handler.delete))),
-		fmt.Sprintf("GET %s/all", featureFlagPrefix):       middlewares.RequireReaderOrLogin(handler.requirePasswordChanged(handler.requireProjectAccess(handler.getAll))),
-		fmt.Sprintf("GET %s/{key}", featureFlagPrefix):     middlewares.RequireServiceOrLogin(handler.requirePasswordChanged(handler.requireProjectAccess(handler.get))),
-		fmt.Sprintf("GET %s/sdk/{key}", featureFlagPrefix): middlewares.Authorization(middlewares.CheckPermission(handler.getFeatureFlagBySDK, middlewares.USERNAME_SDK)),
+		"GET /featureflag/projects":                            middlewares.RequireServiceOrLogin(handler.requirePasswordChanged(handler.listProjects)),
+		fmt.Sprintf("PATCH %s", featureFlagPrefix):             middlewares.RequireServiceOrLogin(handler.requirePasswordChanged(handler.requireProjectAccess(handler.createOrUpdate))),
+		fmt.Sprintf("DELETE %s/{key}", featureFlagPrefix):      middlewares.RequireServiceOrLogin(handler.requirePasswordChanged(handler.requireProjectAccess(handler.delete))),
+		fmt.Sprintf("GET %s/all", featureFlagPrefix):           middlewares.RequireReaderOrLogin(handler.requirePasswordChanged(handler.requireProjectAccess(handler.getAll))),
+		fmt.Sprintf("GET %s/history/{key}", featureFlagPrefix): middlewares.RequireServiceOrLogin(handler.requirePasswordChanged(handler.requireProjectAccess(handler.history))),
+		fmt.Sprintf("GET %s/{key}", featureFlagPrefix):         middlewares.RequireServiceOrLogin(handler.requirePasswordChanged(handler.requireProjectAccess(handler.get))),
+		fmt.Sprintf("GET %s/sdk/{key}", featureFlagPrefix):     middlewares.Authorization(middlewares.CheckPermission(handler.getFeatureFlagBySDK, middlewares.USERNAME_SDK)),
 	}
 
 	return handler
@@ -191,6 +193,40 @@ func deleteTarget(r *http.Request) (uuid.UUID, Version, error) {
 		return uuid.Nil, 0, errorutils.NewValidationError("invalid JSON body")
 	}
 	return payload.ID, Version(payload.Version), nil
+}
+
+func (h *Handler) history(w http.ResponseWriter, r *http.Request) {
+	project := r.PathValue("project")
+	if err := ValidateProject(project); err != nil {
+		errorutils.WriteHTTP(w, r, errorutils.NewValidationError(err.Error()))
+		return
+	}
+
+	key := r.PathValue("key")
+	if key == "" {
+		errorutils.WriteHTTP(w, r, errorutils.NewValidationError("required key params"))
+		return
+	}
+
+	page, limit, err := audit.ParseHistoryQuery(r.URL.Query())
+	if err != nil {
+		errorutils.WriteHTTP(w, r, err)
+		return
+	}
+
+	history, err := h.service.History(r.Context(), project, key, page, limit)
+	if err != nil {
+		errorutils.WriteHTTP(w, r, err)
+		return
+	}
+
+	output, err := json.Marshal(history)
+	if err != nil {
+		errorutils.WriteHTTP(w, r, err)
+		return
+	}
+
+	errorutils.WriteJSON(w, http.StatusOK, output)
 }
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {

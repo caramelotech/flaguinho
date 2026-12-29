@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/caramelotech/flaguinho/internal/audit"
 	"github.com/caramelotech/flaguinho/internal/errorutils"
 	"github.com/caramelotech/flaguinho/internal/middlewares"
 )
@@ -28,11 +29,12 @@ func NewContenthubHandler(service *Service, checker UserChecker) *ContenthubHand
 	handler.service = service
 	handler.checker = checker
 	handler.routes = map[string]func(w http.ResponseWriter, r *http.Request){
-		fmt.Sprintf("PATCH %s", contenthubRouterPrefix):         middlewares.RequireServiceOrLogin(handler.requirePasswordChanged(handler.requireAdmin(handler.patchContenthub))),
-		fmt.Sprintf("DELETE %s/{key}", contenthubRouterPrefix):  middlewares.RequireServiceOrLogin(handler.requirePasswordChanged(handler.requireAdmin(handler.deleteContenthub))),
-		fmt.Sprintf("GET %ss", contenthubRouterPrefix):          middlewares.RequireReaderOrLogin(handler.requirePasswordChanged(handler.getAllContenthub)),
-		fmt.Sprintf("GET %s/{key}", contenthubRouterPrefix):     middlewares.RequireServiceOrLogin(handler.requirePasswordChanged(handler.getContentHub)),
-		fmt.Sprintf("GET %s/sdk/{key}", contenthubRouterPrefix): middlewares.RequireReaderOrLogin(handler.requirePasswordChanged(handler.getContentHubBySDK)),
+		fmt.Sprintf("PATCH %s", contenthubRouterPrefix):             middlewares.RequireServiceOrLogin(handler.requirePasswordChanged(handler.requireAdmin(handler.patchContenthub))),
+		fmt.Sprintf("DELETE %s/{key}", contenthubRouterPrefix):      middlewares.RequireServiceOrLogin(handler.requirePasswordChanged(handler.requireAdmin(handler.deleteContenthub))),
+		fmt.Sprintf("GET %ss", contenthubRouterPrefix):              middlewares.RequireReaderOrLogin(handler.requirePasswordChanged(handler.getAllContenthub)),
+		fmt.Sprintf("GET %s/history/{key}", contenthubRouterPrefix): middlewares.RequireServiceOrLogin(handler.requirePasswordChanged(handler.history)),
+		fmt.Sprintf("GET %s/{key}", contenthubRouterPrefix):         middlewares.RequireServiceOrLogin(handler.requirePasswordChanged(handler.getContentHub)),
+		fmt.Sprintf("GET %s/sdk/{key}", contenthubRouterPrefix):     middlewares.RequireReaderOrLogin(handler.requirePasswordChanged(handler.getContentHubBySDK)),
 	}
 
 	return handler
@@ -81,6 +83,34 @@ func (h ContenthubHandler) patchContenthub(w http.ResponseWriter, r *http.Reques
 	}
 
 	w.WriteHeader(http.StatusCreated)
+}
+
+func (h ContenthubHandler) history(w http.ResponseWriter, r *http.Request) {
+	key := r.PathValue("key")
+	if key == "" {
+		errorutils.WriteHTTP(w, r, errorutils.NewValidationError("required key params"))
+		return
+	}
+
+	page, limit, err := audit.ParseHistoryQuery(r.URL.Query())
+	if err != nil {
+		errorutils.WriteHTTP(w, r, err)
+		return
+	}
+
+	history, err := h.service.History(r.Context(), key, page, limit)
+	if err != nil {
+		errorutils.WriteHTTP(w, r, err)
+		return
+	}
+
+	output, err := json.Marshal(history)
+	if err != nil {
+		errorutils.WriteHTTP(w, r, err)
+		return
+	}
+
+	errorutils.WriteJSON(w, http.StatusOK, output)
 }
 
 func (h ContenthubHandler) getContentHub(w http.ResponseWriter, r *http.Request) {
