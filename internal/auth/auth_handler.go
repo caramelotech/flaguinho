@@ -1,8 +1,6 @@
 package auth
 
 import (
-	"embed"
-	"io/fs"
 	"net/http"
 	"strconv"
 	"time"
@@ -14,8 +12,8 @@ import (
 	"github.com/caramelotech/flaguinho/internal/user"
 )
 
-//go:embed static
-var staticFiles embed.FS
+// loginPagePath é a página de login do painel, servida por internal/dashboard.
+const loginPagePath = "/dashboard/login"
 
 type AuthHandler struct {
 	routes      map[string]func(w http.ResponseWriter, r *http.Request)
@@ -24,24 +22,15 @@ type AuthHandler struct {
 }
 
 func NewAuthHandler(userService *user.Service) *AuthHandler {
-	static, err := fs.Sub(staticFiles, "static")
-	if err != nil {
-		panic(err)
-	}
-
-	fileServer := http.StripPrefix("/auth/login/", http.FileServerFS(static))
-
 	handler := new(AuthHandler)
 	handler.userService = userService
 	handler.limiter = newLoginLimiter()
 	handler.routes = map[string]func(w http.ResponseWriter, r *http.Request){
-		"POST /auth": middlewares.Authorization(handler.auth),
-		"GET /auth/login": func(w http.ResponseWriter, r *http.Request) {
-			http.Redirect(w, r, "/auth/login/", http.StatusMovedPermanently)
-		},
-		"GET /auth/login/":  fileServer.ServeHTTP,
-		"POST /auth/login":  handler.login,
-		"POST /auth/logout": middlewares.RequireLogin(handler.logout),
+		"POST /auth":          middlewares.Authorization(handler.auth),
+		"GET /auth/login":     redirectToLoginPage,
+		"GET /auth/login/{$}": redirectToLoginPage,
+		"POST /auth/login":    handler.login,
+		"POST /auth/logout":   middlewares.RequireLogin(handler.logout),
 	}
 
 	return handler
@@ -49,6 +38,11 @@ func NewAuthHandler(userService *user.Service) *AuthHandler {
 
 func (h *AuthHandler) GetRoutes() map[string]func(w http.ResponseWriter, r *http.Request) {
 	return h.routes
+}
+
+// redirectToLoginPage usa 302 para o navegador não guardar o destino.
+func redirectToLoginPage(w http.ResponseWriter, r *http.Request) {
+	http.Redirect(w, r, loginPagePath, http.StatusFound)
 }
 
 // auth mantém o fluxo legado (SERVICE_CLIENT/SDK_CLIENT -> cookie "token"),

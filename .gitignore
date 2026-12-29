@@ -21,6 +21,11 @@ ff.db*
 go.work
 go.work.sum
 
+# Painel: dependências e build de web/ (o .gitkeep faz o go:embed compilar)
+/web/node_modules/
+/internal/dashboard/dist/*
+!/internal/dashboard/dist/.gitkeep
+
 # Logs e temporários
 *.log
 *.tmp

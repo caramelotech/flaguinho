@@ -44,7 +44,7 @@ A aplicação decide sem rede. O SDK guarda as flags em memória, avalia cada um
 - **Persistência:** arquivos JSON ou MongoDB.
 - **SDK:** só em Go.
 - **Site:** HTML estático em `site/`, sem etapa de build e publicado no GitHub Pages.
-- **Painel:** o atual, em `internal/dashboard`, será substituído por um backoffice em React com TypeScript embutido no Go.
+- **Painel:** em React com TypeScript, com código em `web/` e embutido no binário Go por `internal/dashboard`. Organiza as flags por `project`, gerencia flags e usuários e mostra as métricas de leitura.
 - **Termos mantidos em inglês:** feature flag, rollout, kill switch, polling, `project`, SDK.
 
 ## Brand Commitments

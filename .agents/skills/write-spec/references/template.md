@@ -86,6 +86,7 @@ Cubra, quando a mudança tocar o ponto:
 - middleware, se a regra de auth for nova
 - SDK, poll, retry, `Close` se existir no contrato
 - exemplos em `examples/`
+- painel em `web/`
 - coleção Bruno em `.bruno/`
 - página em `site/`, se o comportamento publicado mudar
 - `AGENTS.md`, se a arquitetura ou o comando de teste mudar
@@ -110,7 +111,7 @@ O comportamento está em [NNN-titulo-em-kebab.feature](NNN-titulo-em-kebab.featu
 | NNN-01 | ... |
 ```
 
-Cada objetivo da seção 2 e cada erro da seção 5 tem pelo menos um cenário. Cada cenário tem um identificador estável `NNN-NN`, usado depois no nome do teste Go.
+Cada objetivo da seção 2 e cada erro da seção 5 tem pelo menos um cenário. Cada cenário tem um identificador estável `NNN-NN`, usado depois no nome do teste, em Go ou, para a tela do painel, em Vitest.
 
 ### 9. Rollout
 

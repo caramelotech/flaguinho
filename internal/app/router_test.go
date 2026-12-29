@@ -192,9 +192,6 @@ func testOperationalRoutes(t *testing.T, a api) {
 	a.expect(http.StatusOK, anonymous, "GET", "/ready", "")
 	a.expect(http.StatusUnauthorized, anonymous, "GET", "/metrics", "")
 	a.expect(http.StatusOK, token(serviceToken), "GET", "/metrics", "")
-	a.expect(http.StatusOK, anonymous, "GET", "/auth/login/", "")
-	a.expect(http.StatusUnauthorized, anonymous, "GET", "/dashboard/", "")
-	a.expect(http.StatusOK, a.login(adminEmail, tempPassword), "GET", "/dashboard/", "")
 
 	oversized := `{"flag_name":"` + strings.Repeat("a", maxBodyBytes) + `"}`
 	if response, _ := a.call(token(serviceToken), "PATCH", "/featureflag/checkout", oversized); response.StatusCode < 400 || response.StatusCode >= 500 {

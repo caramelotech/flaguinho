@@ -34,7 +34,7 @@ docker run -d --name flaguinho -p 3000:3000 \
 
 Os dados ficam no volume `flaguinho_data`. Para entrar no painel, defina também `ADMIN_USERS`. Em produção, fixe a tag do commit em vez de `latest`.
 
-Sem Docker, use `make run`: os dados ficam em arquivos JSON na pasta `data/`.
+Sem Docker, veja [como gerar o painel e rodar com Go](#rodar-sem-docker).
 
 **2. Crie uma flag** no project `checkout`
 
@@ -89,7 +89,55 @@ O `docker-compose.yml` já define tudo para desenvolvimento. Para rodar fora del
 
 `make help` lista os comandos.
 
-Antes de escrever código, leia o [`AGENTS.md`](AGENTS.md): ele descreve a arquitetura e os padrões do projeto, e vale tanto para pessoas quanto para agentes de IA. Se for criar ou alterar uma rota, veja [como os handlers leem e respondem requisições](AGENTS.md#http-handler-conventions).
+### Rodar sem Docker
+
+O painel é feito em React, na pasta `web/`, e o Go o embute no binário ao compilar. Por isso, gere o painel antes de iniciar o servidor. Você precisa do Go, na versão do `go.mod`, e do Node 22.22.2 ou mais novo.
+
+**1. Gere o painel**
+
+```sh
+make web
+```
+
+O comando instala as dependências e grava o build em `internal/dashboard/dist`. Sem `make`, rode `npm --prefix web ci` e `npm --prefix web run build`.
+
+**2. Defina o primeiro admin**
+
+Gere o hash da senha:
+
+```sh
+htpasswd -nBC 10 admin@example.com
+```
+
+Coloque a linha gerada no arquivo `.env`, na raiz do projeto, entre aspas simples:
+
+```sh
+ADMIN_USERS='admin@example.com:$2y$10$...'
+```
+
+O servidor cria esse admin só quando ainda não há nenhum usuário, e pede a troca da senha no primeiro login.
+
+**3. Inicie o servidor**
+
+```sh
+make run
+```
+
+O painel abre em `http://localhost:3000/dashboard`. O `make run` lê o `.env` e, sem outra configuração, grava os dados em arquivos JSON na pasta `data/`. Se o seu `.env` usa `REPOSITORY_TYPE=mongodb`, suba o banco antes com `make infra-up`.
+
+Para usar o Go direto, passe as variáveis no comando, porque o servidor não lê o `.env` sozinho. Inclua `ADMIN_USERS` se ainda não houver um admin:
+
+```sh
+SECRET_KEY=secret SERVICE_CLIENT_AT=service SDK_CLIENT_AT=sdk go run ./cmd/flaguinho
+```
+
+**Mudou algo em `web/`?** Rode `make web` de novo e reinicie o servidor, que continua com o painel de quando foi compilado. Para ver as mudanças na hora, deixe o servidor rodando e use `make web-dev` em outro terminal. O endereço aparece na saída do comando.
+
+Se `/dashboard` responder `503`, o servidor foi compilado sem o painel: volte ao passo 1.
+
+### Antes de escrever código
+
+Leia o [`AGENTS.md`](AGENTS.md): ele descreve a arquitetura e os padrões do projeto, e vale tanto para pessoas quanto para agentes de IA. Se for criar ou alterar uma rota, veja [como os handlers leem e respondem requisições](AGENTS.md#http-handler-conventions).
 
 ## Como contribuir
 
