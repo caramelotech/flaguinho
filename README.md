@@ -141,7 +141,7 @@ Leia o [`AGENTS.md`](AGENTS.md): ele descreve a arquitetura e os padrões do pro
 
 ## Como contribuir
 
-O [guia de contribuição](https://github.com/caramelotech/.github/blob/main/.github/CONTRIBUTING.md) da Caramelo Tech mostra o caminho do fork ao pull request. Antes de abrir o seu, rode `make ci`, que faz as mesmas validações do CI.
+O [guia de contribuição](https://github.com/caramelotech/.github/blob/main/.github/CONTRIBUTING.md) da Caramelo Tech mostra o caminho do fork ao pull request. Antes de abrir o seu, rode `make ci`, que faz as mesmas validações do CI. Os testes de navegador do painel ficam em `make web-e2e`, depois de `npx --prefix web playwright install chromium`.
 
 ## Licença
 

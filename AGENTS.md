@@ -22,10 +22,11 @@ docker-compose up -d         # full stack: app + MongoDB + mongo-express (:8081)
 make web                     # build the dashboard into internal/dashboard/dist (needs Node, see web/.nvmrc)
 make web-dev                 # dashboard dev server with hot reload, proxies /v1 to :3000
 make web-test                # dashboard tests (Vitest)
+make web-e2e                 # browser tests against a real server (Playwright)
 make ci                      # run the same validations as CI locally (fmt, web, web-test, test, build, govulncheck)
 ```
 
-CI (`.github/workflows/ci.yml`, Go version from `go.mod`) runs on pull requests and pushes to `main`/`master`/`develop`: `gofmt` check, dashboard build and tests, server and SDK tests with `--race`, SDK tests again on the minimum Go version of `sdk/go.mod`, `go build`, and `govulncheck` on both modules. The `image` job builds the Docker image, starts it and runs the `009-07` test against it (`DASHBOARD_TEST_URL`, skipped when unset). On push to `main` it additionally builds/pushes the Docker image, tagged `caramelotech/flaguinho:{short commit sha}` and `latest`.
+CI (`.github/workflows/ci.yml`, Go version from `go.mod`) runs on pull requests and pushes to `main`/`master`/`develop`: `gofmt` check, dashboard build and tests, browser tests with Playwright, server and SDK tests with `--race`, SDK tests again on the minimum Go version of `sdk/go.mod`, `go build`, and `govulncheck` on both modules. The `image` job builds the Docker image, starts it and runs the `009-07` test against it (`DASHBOARD_TEST_URL`, skipped when unset). On push to `main` it additionally builds/pushes the Docker image, tagged `caramelotech/flaguinho:{short commit sha}` and `latest`.
 
 `loadtest` is a manual load test against a running server (`go run ./loadtest`): it reads flags through the SDK while toggling one of them, and exits with 1 on read errors or stale values.
 
