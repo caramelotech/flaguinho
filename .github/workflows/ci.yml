@@ -59,6 +59,12 @@ jobs:
       - name: Run dashboard tests
         run: npm --prefix web test
 
+      - name: Install Playwright
+        run: npm --prefix web exec -- playwright install --with-deps chromium
+
+      - name: Run browser tests
+        run: npm --prefix web run test:e2e
+
       - name: Run tests
         env:
           MONGODB_TEST_URI: mongodb://localhost:27017

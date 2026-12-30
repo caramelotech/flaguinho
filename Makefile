@@ -3,7 +3,7 @@
 # Carrega variáveis do .env (se existir) para os targets que sobem a aplicação.
 ENV_FILE ?= .env
 
-.PHONY: help run ex web web-dev web-test build test tidy fmt vulncheck ci infra-up infra-down docker-up docker-down logs
+.PHONY: help run ex web web-dev web-test web-e2e build test tidy fmt vulncheck ci infra-up infra-down docker-up docker-down logs
 
 help: ## Lista os comandos disponíveis
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -30,6 +30,9 @@ web-dev: ## Sobe o painel com recarga automática (a API precisa estar em :3000)
 
 web-test: ## Roda os testes do painel
 	npm --prefix web test
+
+web-e2e: web ## Roda os testes de navegador do painel contra o servidor real
+	npm --prefix web run test:e2e
 
 build: ## Compila todos os pacotes
 	go build -v ./...
