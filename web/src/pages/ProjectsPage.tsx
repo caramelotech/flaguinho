@@ -4,9 +4,10 @@ import { Icon } from "../components/Icon";
 import { LoadError } from "../components/LoadError";
 import { Loading } from "../components/Loading";
 import { PageHead } from "../components/PageHead";
-import { describeActive, describeDistribution, type Flag, flagsPath, sortFlags } from "../flags";
+import { useFlagLists } from "../flagLists";
+import { describeActive, describeDistribution, type Flag } from "../flags";
 import { useProjects } from "../projects";
-import { useMe, useSession } from "../session";
+import { useMe } from "../session";
 
 /** Linhas de flags no cartão. Acima disso, a última linha diz quantas faltam. */
 const MAX_ROWS = 4;
@@ -58,20 +59,26 @@ function NoProjects({ isAdmin }: { isAdmin: boolean }) {
 }
 
 function ProjectCard({ project }: { project: string }) {
-  const { call } = useSession();
-  const [flags, setFlags] = useState<Flag[] | null>(null);
+  const { peek, load } = useFlagLists();
+  const [flags, setFlags] = useState<Flag[] | null>(() => peek(project));
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let ignore = false;
-    call<Flag[] | null>("GET", `${flagsPath(project)}/all`).then(
-      (loaded) => !ignore && setFlags(sortFlags(loaded ?? [])),
+    const cached = peek(project);
+    if (cached) {
+      setFlags(cached);
+      setFailed(false);
+      return;
+    }
+    load(project).then(
+      (loaded) => !ignore && setFlags(loaded),
       () => !ignore && setFailed(true),
     );
     return () => {
       ignore = true;
     };
-  }, [call, project]);
+  }, [load, peek, project]);
 
   return (
     <li className="project">

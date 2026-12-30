@@ -118,9 +118,9 @@ function UserList() {
     void writeFromList(email, () => call("POST", `${userPath(email)}/require-password-change`));
   }
 
-  function confirmRemoval({ email }: User) {
+  async function confirmRemoval({ email }: User) {
+    await writeFromList(email, () => call("DELETE", userPath(email)));
     closeDialog();
-    void writeFromList(email, () => call("DELETE", userPath(email)));
   }
 
   return (
@@ -165,7 +165,8 @@ function UserList() {
           title={`Remover ${dialog.user.email}?`}
           text="A pessoa perde o acesso ao painel."
           action="Remover"
-          onConfirm={() => confirmRemoval(dialog.user)}
+          busy={busy}
+          onConfirm={() => void confirmRemoval(dialog.user)}
           onClose={closeDialog}
         />
       )}
@@ -201,11 +202,11 @@ function UserTable({ users, busy, onEdit, onRequirePasswordChange, onDelete }: U
               {user.email}
               {user.must_change_password && <span className="pending">Troca de senha pendente</span>}
             </th>
-            <td>{user.role}</td>
-            <td>
+            <td data-label="Papel">{user.role}</td>
+            <td data-label="Projects">
               <UserProjects user={user} />
             </td>
-            <td className="actions">
+            <td className="actions" data-label="Ações">
               <button
                 className="btn btn--quiet"
                 type="button"

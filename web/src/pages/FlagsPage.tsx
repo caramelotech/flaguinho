@@ -16,8 +16,8 @@ import {
   flagsPath,
   INVALID_PROJECT,
   isValidProject,
-  sortFlags,
 } from "../flags";
+import { useFlagLists } from "../flagLists";
 import { useProjects } from "../projects";
 import { useSession } from "../session";
 
@@ -44,24 +44,32 @@ type StateFilter = "all" | "on" | "off";
 function ProjectFlags({ project }: { project: string }) {
   const { call } = useSession();
   const { reload: reloadProjects } = useProjects();
-  const [flags, setFlags] = useState<Flag[] | null>(null);
+  const { peek, load, refresh: refreshFlags } = useFlagLists();
+  const [flags, setFlags] = useState<Flag[] | null>(() => peek(project));
   const [loadError, setLoadError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [search, setSearch] = useState("");
   const [state, setState] = useState<StateFilter>("all");
 
-  const refresh = useCallback(async () => {
+  const show = useCallback(async (read: () => Promise<Flag[]>) => {
     setLoadError(null);
     try {
-      setFlags(sortFlags((await call<Flag[] | null>("GET", `${flagsPath(project)}/all`)) ?? []));
+      setFlags(await read());
     } catch (failure) {
       setLoadError(describeError(failure));
     }
-  }, [call, project]);
+  }, []);
+
+  const refresh = useCallback(() => show(() => refreshFlags(project)), [project, refreshFlags, show]);
 
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    const cached = peek(project);
+    if (cached) {
+      setFlags(cached);
+      return;
+    }
+    void show(() => load(project));
+  }, [load, peek, project, show]);
 
   async function create(input: FlagInput): Promise<string | null> {
     try {

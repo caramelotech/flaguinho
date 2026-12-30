@@ -32,7 +32,7 @@ describe("página da flag", () => {
 
   it("009-35 Desligar na página da flag mantém a estratégia", async () => {
     const { user } = await openFlag();
-    await user.click(await screen.findByRole("switch", { name: "checkout_v2" }));
+    await user.click(await screen.findByRole("switch", { name: /checkout_v2/ }));
     const sent = api.callsTo("PATCH", "/featureflag/checkout").at(-1)?.body as {
       id: string;
       version: number;
@@ -68,14 +68,14 @@ describe("página da flag", () => {
 
   it("009-37 Conflito ao desligar mostra o valor atual", async () => {
     const { user } = await openFlag();
-    await screen.findByRole("switch", { name: "checkout_v2" });
+    await screen.findByRole("switch", { name: /checkout_v2/ });
     const saved = api.flags.get("checkout")![0];
     saved.strategy.percent = 20;
     saved.version = 2;
-    await user.click(screen.getByRole("switch", { name: "checkout_v2" }));
+    await user.click(screen.getByRole("switch", { name: /checkout_v2/ }));
     expect(api.callsTo("PATCH", "/featureflag/checkout").at(-1)?.status).toBe(409);
     expect(await screen.findByText("Outra pessoa alterou esta flag. A tela mostra o valor atual.")).toBeTruthy();
-    expect(screen.getByRole("switch", { name: "checkout_v2" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("switch", { name: /checkout_v2/ }).getAttribute("aria-checked")).toBe("true");
     expect(screen.getByText("20%")).toBeTruthy();
   });
 
@@ -108,12 +108,12 @@ describe("página da flag", () => {
     await user.click(await screen.findByRole("button", { name: "Apagar" }));
     await user.click(screen.getByRole("button", { name: "Cancelar" }));
     expect(api.callsTo("DELETE", "/featureflag/checkout/checkout_v2")).toHaveLength(0);
-    expect(screen.getByRole("heading", { name: "checkout_v2" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: /checkout_v2/ })).toBeTruthy();
   });
 
   it("009-43 008-32 Conflito ao apagar mantém a flag", async () => {
     const { user } = await openFlag();
-    await screen.findByRole("switch", { name: "checkout_v2" });
+    await screen.findByRole("switch", { name: /checkout_v2/ });
     const saved = api.flags.get("checkout")![0];
     saved.active = false;
     saved.version = 2;
@@ -150,5 +150,10 @@ describe("página da flag", () => {
     await user.click(screen.getByRole("button", { name: "Salvar" }));
     expect((await screen.findByRole("alert")).textContent).toBe("Não foi possível concluir. Tente de novo.");
     expect(screen.getByLabelText("Percentual do rollout")).toHaveProperty("value", "50");
+  });
+
+  it("O interruptor diz o nome da flag e se ela está ligada", async () => {
+    await openFlag();
+    expect(await screen.findByRole("switch", { name: "checkout_v2, ligada" })).toBeTruthy();
   });
 });

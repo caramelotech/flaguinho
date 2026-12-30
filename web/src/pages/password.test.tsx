@@ -97,7 +97,7 @@ describe("troca de senha", () => {
     const { user } = await loginAs("member@example.com", "/dashboard/flags/checkout/checkout_v2");
     const member = api.users.find((item) => item.email === "member@example.com")!;
     member.must_change_password = true;
-    await user.click(await screen.findByRole("switch", { name: "checkout_v2" }));
+    await user.click(await screen.findByRole("switch", { name: /checkout_v2/ }));
     expect(api.callsTo("PATCH", "/featureflag/checkout").at(-1)?.status).toBe(403);
     expect(await screen.findByRole("heading", { name: "Troque sua senha" })).toBeTruthy();
     expect(currentPath()).toBe("/dashboard/password");

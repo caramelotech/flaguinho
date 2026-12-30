@@ -144,7 +144,7 @@ describe("projects e flags", () => {
     expect(within(list).queryByRole("button", { name: "Editar" })).toBeNull();
     await user.click(screen.getByRole("link", { name: "checkout_v2" }));
     expect(currentPath()).toBe("/dashboard/flags/checkout/checkout_v2");
-    expect(await screen.findByRole("switch", { name: "checkout_v2" })).toBeTruthy();
+    expect(await screen.findByRole("switch", { name: /checkout_v2/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Editar" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Apagar" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Visão geral" })).toBeTruthy();
@@ -198,5 +198,21 @@ describe("projects e flags", () => {
     await loginAs("admin@example.com", "/dashboard/nada-aqui");
     expect(await screen.findByRole("heading", { name: "Página não encontrada" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Ir para os projects" }).getAttribute("href")).toBe("/dashboard/projects");
+  });
+
+  it("A lista e a página da flag reaproveitam o GET /all da home", async () => {
+    const { user } = await loginAs("admin@example.com");
+    await screen.findByText("1 de 1 flag ligada");
+    const afterHome = api.callsTo("GET", "/featureflag/checkout/all").length;
+    expect(afterHome).toBeGreaterThan(0);
+    await user.click(within(projectCard("checkout")).getByRole("link", { name: "checkout" }));
+    await screen.findByRole("row", { name: /checkout_v2/ });
+    expect(api.callsTo("GET", "/featureflag/checkout/all")).toHaveLength(afterHome);
+    await user.click(screen.getByRole("link", { name: "checkout_v2" }));
+    await screen.findByRole("switch", { name: /checkout_v2, ligada/ });
+    expect(api.callsTo("GET", "/featureflag/checkout/all")).toHaveLength(afterHome);
+    await user.click(within(screen.getByRole("navigation", { name: "Principal" })).getByRole("link", { name: "Projects" }));
+    await screen.findByText("1 de 1 flag ligada");
+    expect(api.callsTo("GET", "/featureflag/checkout/all")).toHaveLength(afterHome);
   });
 });

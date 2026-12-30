@@ -16,6 +16,7 @@ describe("login e sessão", () => {
     expect(await screen.findByLabelText("Email")).toBeTruthy();
     expect(screen.getByLabelText("Senha")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Entrar" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Pular para o conteúdo" }).getAttribute("href")).toBe("#conteudo");
     expect(currentPath()).toBe("/dashboard/login");
   });
 
@@ -67,7 +68,7 @@ describe("login e sessão", () => {
   it("009-14 Sessão terminada durante o uso volta ao login com aviso", async () => {
     const { user } = await loginAs("admin@example.com", "/dashboard/flags/checkout/checkout_v2");
     api.fail("PATCH", "/featureflag/checkout", 401, "unauthorized");
-    await user.click(await screen.findByRole("switch", { name: "checkout_v2" }));
+    await user.click(await screen.findByRole("switch", { name: /checkout_v2/ }));
     expect(await screen.findByText("Sua sessão terminou. Entre de novo.")).toBeTruthy();
     expect(currentPath()).toBe("/dashboard/login");
   });
