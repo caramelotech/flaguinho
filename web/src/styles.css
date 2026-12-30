@@ -409,6 +409,37 @@ main:focus {
   color: var(--ct-texto-suave);
 }
 
+.json {
+  margin: var(--ct-e3) 0 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.content-form,
+.content-form fieldset,
+.rule {
+  display: grid;
+  gap: var(--ct-e3);
+}
+
+.content-form fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.content-form legend {
+  padding: 0;
+  font-weight: var(--site-peso-destaque);
+}
+
+.rule {
+  padding: var(--ct-e4);
+  border: 1px solid var(--ct-linha);
+  border-radius: var(--ct-raio-m);
+}
+
 /* ─── Superfícies ─── */
 
 .panel {

@@ -8,6 +8,17 @@ export type FakeUser = {
   must_change_password: boolean;
 };
 
+export type FakeContent = {
+  id: string;
+  key: string;
+  value: string;
+  description: string;
+  active: boolean;
+  created_at: string;
+  session_strategy: { session_id: string; response: unknown }[] | null;
+  balancer_strategy: { weight: number; response: unknown }[] | null;
+};
+
 export type FakeFlag = {
   id: string;
   flag_name: string;
@@ -40,6 +51,7 @@ const createdAt = "2026-12-28T12:00:00Z";
 export class FakeApi {
   users: FakeUser[] = [];
   flags = new Map<string, FakeFlag[]>();
+  contents = new Map<string, FakeContent>();
   session: string | null = null;
   calls: RecordedCall[] = [];
   metrics = new Map<string, { true: number; false: number; total: number; at: string }[]>();
@@ -59,6 +71,7 @@ export class FakeApi {
       ["checkout", [flag("checkout_v2", true, 10, ["ana"])]],
       ["billing", [flag("invoice", false, 0, [])]],
     ]);
+    this.contents = new Map([["homepage_banner", content("homepage_banner", true)]]);
     this.session = null;
     this.calls = [];
     this.metrics = new Map();
@@ -136,6 +149,12 @@ export class FakeApi {
     }
     const metrics = path.match(/^\/featureflag\/([^/]+)\/metrics\/([^/]+)$/);
     if (method === "GET" && metrics) return this.histogram(decodeURIComponent(metrics[1]), decodeURIComponent(metrics[2]));
+
+    if (method === "GET" && path === "/contenthubs") return json(200, [...this.contents.values()]);
+    if (method === "PATCH" && path === "/contenthub") return this.saveContent(current, body);
+    const oneContent = path.match(/^\/contenthub\/([^/]+)$/);
+    if (method === "GET" && oneContent) return this.getContent(decodeURIComponent(oneContent[1]));
+    if (method === "DELETE" && oneContent) return this.deleteContent(current, decodeURIComponent(oneContent[1]));
 
     if (current.role !== "admin" && path.startsWith("/users")) return text(403, "admin role required");
     if (method === "GET" && path === "/users") return json(200, this.users.map(publicUser));
@@ -220,6 +239,40 @@ export class FakeApi {
     return json(200, { buckets });
   }
 
+  private getContent(key: string) {
+    const found = this.contents.get(key);
+    if (!found) return text(404, "contenthub not found");
+    return json(200, found);
+  }
+
+  private saveContent(current: FakeUser, body: FakeContent) {
+    if (current.role !== "admin") return text(403, "admin role required");
+    if (!body.key?.trim()) return text(400, "key is required");
+    const weights = body.balancer_strategy ?? [];
+    const total = weights.reduce((sum, item) => sum + item.weight, 0);
+    if (total !== 100) return text(400, "invalid weight");
+    const existing = this.contents.get(body.key);
+    const saved: FakeContent = {
+      id: existing?.id ?? `content-${this.nextId++}`,
+      key: body.key,
+      value: body.value ?? "",
+      description: body.description ?? "",
+      active: Boolean(body.active),
+      created_at: existing?.created_at ?? createdAt,
+      session_strategy: body.session_strategy ?? [],
+      balancer_strategy: weights,
+    };
+    this.contents.set(saved.key, saved);
+    return empty(201);
+  }
+
+  private deleteContent(current: FakeUser, key: string) {
+    if (current.role !== "admin") return text(403, "admin role required");
+    if (!this.contents.has(key)) return text(404, "contenthub not found");
+    this.contents.delete(key);
+    return empty(200);
+  }
+
   private createUser(body: FakeUser) {
     if (this.users.some((item) => item.email === body.email)) return text(409, "email already exists");
     this.users.push(user(body.email, body.password, body.role, body.projects ?? [], true));
@@ -269,6 +322,22 @@ export class FakeApi {
     const admins = this.users.filter((item) => item.role === "admin");
     return admins.length === 1 && admins[0].email === email;
   }
+}
+
+export function content(key: string, active: boolean): FakeContent {
+  return {
+    id: `content-${key}`,
+    key,
+    value: '{"title":"Bem-vindo"}',
+    description: "Banner principal",
+    active,
+    created_at: createdAt,
+    session_strategy: [{ session_id: "default", response: { title: "Bem-vindo" } }],
+    balancer_strategy: [
+      { weight: 70, response: { title: "Oferta" } },
+      { weight: 30, response: { title: "Bem-vindo" } },
+    ],
+  };
 }
 
 export function flag(name: string, active: boolean, percent: number, sessions: string[]): FakeFlag {
