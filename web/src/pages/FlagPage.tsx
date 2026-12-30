@@ -20,6 +20,7 @@ import {
   sessionsOf,
   toWriteStrategy,
 } from "../flags";
+import { useFlagLists } from "../flagLists";
 import { useSession } from "../session";
 
 type FlagContext = { project: string; flag: Flag };
@@ -32,9 +33,10 @@ export function FlagPage() {
 
 function FlagDetails({ project, name }: { project: string; name: string }) {
   const { call } = useSession();
+  const { peek, load, refresh: refreshFlags } = useFlagLists();
   const navigate = useNavigate();
   // undefined enquanto carrega, null quando a flag não existe.
-  const [flag, setFlag] = useState<Flag | null>();
+  const [flag, setFlag] = useState<Flag | null | undefined>(() => peek(project)?.find((item) => item.flag_name === name));
   const [loadError, setLoadError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [editing, setEditing] = useState<Flag | null>(null);
@@ -46,22 +48,31 @@ function FlagDetails({ project, name }: { project: string; name: string }) {
    * Busca a flag na lista do project, porque GET /{key} devolve o resultado da avaliação, e não o
    * que está gravado. Devolve undefined em caso de falha, com o erro na página.
    */
-  const refresh = useCallback(async () => {
-    setLoadError(null);
-    try {
-      const flags = await call<Flag[] | null>("GET", `${flagsPath(project)}/all`);
-      const current = flags?.find((item) => item.flag_name === name) ?? null;
-      setFlag(current);
-      return current;
-    } catch (failure) {
-      setLoadError(describeError(failure));
-      return undefined;
-    }
-  }, [call, project, name]);
+  const read = useCallback(
+    async (flags: Promise<Flag[]>) => {
+      setLoadError(null);
+      try {
+        const current = (await flags).find((item) => item.flag_name === name) ?? null;
+        setFlag(current);
+        return current;
+      } catch (failure) {
+        setLoadError(describeError(failure));
+        return undefined;
+      }
+    },
+    [name],
+  );
+
+  const refresh = useCallback(() => read(refreshFlags(project)), [project, read, refreshFlags]);
 
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    const cached = peek(project);
+    if (cached) {
+      setFlag(cached.find((item) => item.flag_name === name) ?? null);
+      return;
+    }
+    void read(load(project));
+  }, [load, name, peek, project, read]);
 
   async function edit(input: FlagInput, read: Flag): Promise<string | null> {
     try {
@@ -92,11 +103,14 @@ function FlagDetails({ project, name }: { project: string; name: string }) {
   }
 
   async function remove({ id, version }: Flag) {
-    setDeleting(null);
+    let removed = false;
     await write(async () => {
       await call("DELETE", `${flagsPath(project)}/${encodeURIComponent(name)}`, { id, version });
-      navigate(listPath, { replace: true });
+      await refreshFlags(project);
+      removed = true;
     });
+    setDeleting(null);
+    if (removed) navigate(listPath, { replace: true });
   }
 
   async function write(action: () => Promise<void>) {
@@ -134,7 +148,7 @@ function FlagDetails({ project, name }: { project: string; name: string }) {
               type="button"
               role="switch"
               aria-checked={flag.active}
-              aria-label={flag.flag_name}
+              aria-label={`${flag.flag_name}, ${flag.active ? "ligada" : "desligada"}`}
               disabled={busy}
               onClick={() => void toggle(flag)}
             >
@@ -196,6 +210,7 @@ function FlagDetails({ project, name }: { project: string; name: string }) {
           title={`Apagar ${deleting.flag_name}?`}
           text="As aplicações deixam de receber esta flag no próximo polling."
           action="Apagar"
+          busy={busy}
           onConfirm={() => void remove(deleting)}
           onClose={() => setDeleting(null)}
         />

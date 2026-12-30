@@ -11,6 +11,9 @@ const PATTERN = "0010010100001000101000010";
 export function AuthLayout({ children }: { children: ReactNode }) {
   return (
     <div className="auth">
+      <a className="skip-link" href="#conteudo">
+        Pular para o conteúdo
+      </a>
       <div className="auth__brand">
         <div className="on-brand">
           <img src={logo} alt="flaguinho" width="164" height="36" />

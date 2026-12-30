@@ -64,7 +64,7 @@ describe("métricas", () => {
     api.fail("GET", "/featureflag/checkout/metrics/checkout_v2", 404, "metrics_disabled");
     await loginAs("admin@example.com", "/dashboard/flags/checkout/checkout_v2/metrics");
     expect(await screen.findByText(/METRICS_STORE=mongodb/)).toBeTruthy();
-    expect(screen.getByRole("switch", { name: "checkout_v2" })).toBeTruthy();
+    expect(screen.getByRole("switch", { name: /checkout_v2/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Editar" })).toBeTruthy();
   });
 

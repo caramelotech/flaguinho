@@ -40,19 +40,20 @@ type ConfirmDialogProps = {
   title: string;
   text: string;
   action: string;
+  busy?: boolean;
   onConfirm(): void;
   onClose(): void;
 };
 
-export function ConfirmDialog({ title, text, action, onConfirm, onClose }: ConfirmDialogProps) {
+export function ConfirmDialog({ title, text, action, busy = false, onConfirm, onClose }: ConfirmDialogProps) {
   return (
-    <Dialog title={title} busy={false} onClose={onClose}>
+    <Dialog title={title} busy={busy} onClose={onClose}>
       <p>{text}</p>
       <div className="actions actions--end">
-        <button className="btn btn--ghost" type="button" onClick={onClose}>
+        <button className="btn btn--ghost" type="button" disabled={busy} onClick={onClose}>
           Cancelar
         </button>
-        <button className="btn btn--danger" type="button" onClick={onConfirm}>
+        <button className="btn btn--danger" type="button" disabled={busy} onClick={onConfirm}>
           {action}
         </button>
       </div>

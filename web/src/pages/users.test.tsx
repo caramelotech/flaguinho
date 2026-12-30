@@ -72,6 +72,14 @@ describe("usuários", () => {
     expect(api.callsTo("DELETE", userPath("member@example.com")).at(-1)?.status).toBe(204);
   });
 
+  it("A tabela de usuários leva o rótulo de cada coluna", async () => {
+    await loginAs("admin@example.com", "/dashboard/users");
+    const row = await screen.findByRole("row", { name: /member@example.com/ });
+    expect(row.querySelector('[data-label="Papel"]')?.textContent).toBe("member");
+    expect(row.querySelector('[data-label="Projects"]')?.textContent).toContain("checkout");
+    expect(row.querySelector('[data-label="Ações"]')).toBeTruthy();
+  });
+
   it("009-50 O último administrador não pode ser removido", async () => {
     api.users = api.users.filter((item) => item.role === "admin");
     const { user } = await loginAs("admin@example.com", "/dashboard/users");

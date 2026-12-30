@@ -9,6 +9,7 @@ import { NewProjectPage } from "./pages/NewProjectPage";
 import { PasswordPage } from "./pages/PasswordPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
 import { UsersPage } from "./pages/UsersPage";
+import { FlagListsProvider } from "./flagLists";
 import { ProjectsProvider } from "./projects";
 import { SessionProvider, useSession } from "./session";
 
@@ -83,9 +84,11 @@ function PanelRoute() {
   if (session.me.must_change_password) return <GoTo path="/password" />;
   return (
     <ProjectsProvider>
-      <Layout>
-        <Outlet />
-      </Layout>
+      <FlagListsProvider>
+        <Layout>
+          <Outlet />
+        </Layout>
+      </FlagListsProvider>
     </ProjectsProvider>
   );
 }
