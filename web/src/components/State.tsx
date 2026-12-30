@@ -1,8 +1,8 @@
-/** Estado de uma flag, só para leitura. O ponto cheio ou vazado repete o que o texto diz. */
-export function State({ on }: { on: boolean }) {
+/** Estado só para leitura. O ponto cheio ou vazado repete o que o texto diz. */
+export function State({ on, onLabel = "Ligada", offLabel = "Desligada" }: { on: boolean; onLabel?: string; offLabel?: string }) {
   return (
     <span className="state" data-on={on}>
-      {on ? "Ligada" : "Desligada"}
+      {on ? onLabel : offLabel}
     </span>
   );
 }

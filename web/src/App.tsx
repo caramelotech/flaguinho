@@ -2,6 +2,8 @@ import { Link, Navigate, Outlet, Route, Routes, useLocation } from "react-router
 import { AuthLayout } from "./components/AuthLayout";
 import { Layout } from "./components/Layout";
 import { PageHead } from "./components/PageHead";
+import { ContentPage, NewContentPage } from "./pages/ContentPage";
+import { ContentsPage } from "./pages/ContentsPage";
 import { FlagMetricsTab, FlagOverview, FlagPage } from "./pages/FlagPage";
 import { FlagsPage } from "./pages/FlagsPage";
 import { LoginPage } from "./pages/LoginPage";
@@ -48,6 +50,9 @@ function Pages() {
           <Route index element={<FlagOverview />} />
           <Route path="metrics" element={<FlagMetricsTab />} />
         </Route>
+        <Route path="contents" element={<ContentsPage />} />
+        <Route path="contents/new" element={<NewContentPage />} />
+        <Route path="contents/:key" element={<ContentPage />} />
         <Route path="users" element={<UsersPage />} />
         <Route path="*" element={<NotFound />} />
       </Route>

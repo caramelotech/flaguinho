@@ -77,6 +77,10 @@ function Navigation({ onClose }: { onClose?(): void }) {
           <Icon name="projects" />
           Projects
         </NavLink>
+        <NavLink className="nav-item" to="/contents">
+          <Icon name="contents" />
+          Conteúdos
+        </NavLink>
         {me.role === "admin" && (
           <NavLink className="nav-item" to="/users">
             <Icon name="users" />
