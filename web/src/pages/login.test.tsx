@@ -19,6 +19,18 @@ describe("login e sessão", () => {
     expect(currentPath()).toBe("/dashboard/login");
   });
 
+  it("o olho mostra e esconde a senha", async () => {
+    const { user } = open("/dashboard/login");
+    const password = await screen.findByLabelText("Senha");
+    await user.type(password, "segredo");
+    expect(password).toHaveProperty("type", "password");
+    await user.click(screen.getByRole("button", { name: "Mostrar Senha" }));
+    expect(screen.getByLabelText("Senha")).toHaveProperty("type", "text");
+    expect(screen.getByLabelText("Senha")).toHaveProperty("value", "segredo");
+    await user.click(screen.getByRole("button", { name: "Ocultar Senha" }));
+    expect(screen.getByLabelText("Senha")).toHaveProperty("type", "password");
+  });
+
   it("009-09 Login correto abre os projects", async () => {
     const { user } = open("/dashboard/login");
     await fillLogin(user, "admin@example.com", "Str0ng!pass");

@@ -19,26 +19,12 @@ func NewUserService(repository Adapter) *Service {
 	return &Service{repository: repository}
 }
 
-// normalizeLegacyRole trata usuários persistidos antes do conceito de
-// Role/Projects existir (campo "role" ausente/vazio no banco) como admin —
-// é o equivalente exato do acesso irrestrito que todo usuário logado já
-// tinha antes desta funcionalidade. Só se aplica a Role vazio (nunca a um
-// valor inválido diferente disso), então não abre uma brecha de escalada de
-// privilégio para dado novo: IsValidRole já bloqueia qualquer role vazio ou
-// desconhecido nos caminhos de escrita (POST/PATCH /users).
-func normalizeLegacyRole(e Entity) Entity {
-	if e.Role == "" {
-		e.Role = RoleAdmin
-	}
-	return e
-}
-
 func (s Service) getUser(ctx context.Context, emailInput string) (Entity, error) {
 	u, err := s.repository.GetByEmail(ctx, emailInput)
 	if err != nil {
 		return Entity{}, err
 	}
-	return normalizeLegacyRole(u), nil
+	return normalizeLegacy(u), nil
 }
 
 // getKnownUser trata email desconhecido (ex.: JWT de usuário já removido) como
@@ -56,25 +42,46 @@ func (s Service) getKnownUser(ctx context.Context, emailInput string) (Entity, e
 // Register cria um novo usuário a partir de uma senha em texto puro,
 // recebida sobre uma sessão já autenticada de um admin (POST /users). O hash
 // é calculado aqui, nunca pelo chamador.
-func (s Service) Register(ctx context.Context, emailInput, password, roleInput string, projectsInput []string) error {
+func (s Service) Register(ctx context.Context, emailInput, password string, owner bool, grants []Grant) error {
 	if _, err := s.repository.GetByEmail(ctx, emailInput); err == nil {
 		return errorutils.NewConflictError("user")
+	}
+	if err := ValidateGrants(owner, grants); err != nil {
+		return err
 	}
 
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
 		return err
 	}
+	if grants == nil {
+		grants = []Grant{}
+	}
 
 	return s.repository.Create(ctx, Entity{
 		ID:                 uuid.New(),
 		Email:              emailInput,
 		PasswordHash:       string(hash),
-		Role:               roleInput,
-		Projects:           projectsInput,
+		Owner:              owner,
+		Grants:             grants,
 		CreatedAt:          time.Now(),
 		MustChangePassword: true,
 	})
+}
+
+// ValidateGrants recusa papel fora de viewer, writer e admin, project inválido e grant repetido.
+func ValidateGrants(owner bool, grants []Grant) error {
+	if owner && len(grants) > 0 {
+		return errorutils.NewValidationError("owner has no grants")
+	}
+	seen := map[string]bool{}
+	for _, grant := range grants {
+		if !validProject(grant.Project) || !IsValidGrantRole(grant.Role) || seen[grant.Project] {
+			return errorutils.NewValidationError("invalid grant")
+		}
+		seen[grant.Project] = true
+	}
+	return nil
 }
 
 // Authenticate compara a senha em texto puro contra o hash persistido.
@@ -99,7 +106,7 @@ func (s Service) List(ctx context.Context) ([]Entity, error) {
 		return nil, err
 	}
 	for i := range users {
-		users[i] = normalizeLegacyRole(users[i])
+		users[i] = normalizeLegacy(users[i])
 	}
 	return users, nil
 }
@@ -110,12 +117,65 @@ func (s Service) GetByEmail(ctx context.Context, emailInput string) (Entity, err
 
 // UpdateAccess altera o papel e os projects liberados para um usuário já
 // existente — nunca a senha (troca de senha é fora de escopo, spec 003 §2).
-func (s Service) UpdateAccess(ctx context.Context, emailInput, roleInput string, projectsInput []string) error {
+func (s Service) UpdateAccess(ctx context.Context, emailInput string, owner bool, grants []Grant) error {
+	if err := ValidateGrants(owner, grants); err != nil {
+		return err
+	}
+	if grants == nil {
+		grants = []Grant{}
+	}
 	return s.repository.Update(ctx, Entity{
-		Email:    emailInput,
-		Role:     roleInput,
-		Projects: projectsInput,
+		Email:  emailInput,
+		Owner:  owner,
+		Grants: grants,
 	})
+}
+
+// RoleOnProject devolve o papel da conta naquele project.
+func (s Service) RoleOnProject(ctx context.Context, emailInput, project string) (string, error) {
+	u, err := s.getKnownUser(ctx, emailInput)
+	if err != nil {
+		return "", err
+	}
+	return u.RoleOnProject(project), nil
+}
+
+// GrantAdmin grava o grant admin daquele project, preservando os outros grants.
+func (s Service) GrantAdmin(ctx context.Context, emailInput, project string) error {
+	u, err := s.getUser(ctx, emailInput)
+	if err != nil {
+		return err
+	}
+	if u.Owner {
+		return nil
+	}
+	for i, grant := range u.Grants {
+		if grant.Project == project {
+			u.Grants[i].Role = GrantAdmin
+			return s.repository.Update(ctx, u)
+		}
+	}
+	u.Grants = append(u.Grants, Grant{Project: project, Role: GrantAdmin})
+	return s.repository.Update(ctx, u)
+}
+
+// MigrateLegacyUsers regrava conta admin, member ou sem papel. Conta já migrada fica como está.
+func (s Service) MigrateLegacyUsers(ctx context.Context) error {
+	users, err := s.repository.ListAll(ctx)
+	if err != nil {
+		return err
+	}
+	for _, stored := range users {
+		if !stored.Legacy && stored.Role == "" {
+			continue
+		}
+		migrated := normalizeLegacy(stored)
+		migrated.Legacy = false
+		if err := s.repository.Update(ctx, migrated); err != nil {
+			return fmt.Errorf("migrate user %s: %w", stored.Email, err)
+		}
+	}
+	return nil
 }
 
 // RequirePasswordChange força emailInput a trocar a senha no próximo login —
@@ -134,7 +194,7 @@ func (s Service) IsAdmin(ctx context.Context, emailInput string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return u.Role == RoleAdmin, nil
+	return u.Owner, nil
 }
 
 // HasProjectAccess satisfaz featureflag.ProjectAccessChecker: admin acessa
@@ -148,6 +208,18 @@ func (s Service) HasProjectAccess(ctx context.Context, emailInput, project strin
 	return u.HasProjectAccess(project), nil
 }
 
+func (s Service) CanOpenProject(ctx context.Context, emailInput string) (bool, error) {
+	u, err := s.getKnownUser(ctx, emailInput)
+	if err != nil {
+		return false, err
+	}
+	return u.CanOpenProject(), nil
+}
+
+func (s Service) IsOwner(ctx context.Context, emailInput string) (bool, error) {
+	return s.IsAdmin(ctx, emailInput)
+}
+
 // Seed insere um hash já pronto (vindo de ADMIN_USERS), sem passar por
 // GenerateFromPassword — usado só pelo bootstrap do primeiro usuário, nunca
 // pela API de criação via POST /users. O usuário semeado é sempre admin: é
@@ -158,7 +230,8 @@ func (s Service) Seed(ctx context.Context, emailInput, passwordHashInput string)
 		ID:                 uuid.New(),
 		Email:              emailInput,
 		PasswordHash:       passwordHashInput,
-		Role:               RoleAdmin,
+		Owner:              true,
+		Grants:             []Grant{},
 		CreatedAt:          time.Now(),
 		MustChangePassword: true,
 	})

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -29,24 +30,47 @@ const (
 	SessionCookieName = "ff_session"
 
 	// ServiceAccountEmail é o valor sentinela gravado em EMAIL_KEY quando a
-	// requisição é autenticada via SERVICE_CLIENT_AT (automação), não por
-	// login humano — usado por quem consome EMAIL_KEY (ex.: trilha de
-	// auditoria, checagem de permissão por project) para reconhecer esse
-	// caso e tratá-lo como acesso irrestrito de máquina.
+	// requisição é autenticada via segredo de PROJECT_SDK_SECRETS, não por
+	// login humano — usado por quem consome EMAIL_KEY para reconhecer esse
+	// caso e tratá-lo como acesso de máquina nas rotas do SDK.
 	ServiceAccountEmail = "service-account"
 	loginRedirectPath   = "/auth/login"
 )
 
-func getClientPermission(key string) (string, error) {
-	cfg := env.Get()
-	if client, ok := map[string]string{
-		cfg.ServiceClientAT: USERNAME_SERVICE,
-		cfg.SDKClientAT:     USERNAME_SDK,
-	}[key]; ok {
-		return client, nil
-	}
+var projectPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 
-	return "", errors.New("client not found")
+func secretMatches(header, project string, secrets map[string]string) bool {
+	if header == "" || project == "" || secrets == nil {
+		return false
+	}
+	return secrets[project] == header
+}
+
+func anySecret(header string, secrets map[string]string) bool {
+	if header == "" {
+		return false
+	}
+	for _, secret := range secrets {
+		if secret == header {
+			return true
+		}
+	}
+	return false
+}
+
+func sdkSecretMatches(r *http.Request) bool {
+	header := r.Header.Get("Authorization")
+	cfg := env.Get()
+	if cfg == nil {
+		return false
+	}
+	if project := r.PathValue("project"); project != "" {
+		if !projectPattern.MatchString(project) {
+			return anySecret(header, cfg.ProjectSDKSecrets)
+		}
+		return secretMatches(header, project, cfg.ProjectSDKSecrets)
+	}
+	return anySecret(header, cfg.ProjectSDKSecrets)
 }
 
 func CheckPermission(h http.HandlerFunc, permission string) http.HandlerFunc {
@@ -63,20 +87,16 @@ func CheckPermission(h http.HandlerFunc, permission string) http.HandlerFunc {
 
 func Authorization(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		authorization := r.Header.Get("Authorization")
-		if authorization == "" {
+		if r.Header.Get("Authorization") == "" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if !sdkSecretMatches(r) {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
 
-		clientName, err := getClientPermission(authorization)
-		if err != nil {
-			w.WriteHeader(http.StatusForbidden)
-			return
-		}
-
-		request := r.WithContext(ctxutils.SetContext(r.Context(), KEY, clientName))
-
+		request := r.WithContext(ctxutils.SetContext(r.Context(), KEY, USERNAME_SDK))
 		h.ServeHTTP(w, request)
 	}
 }
@@ -159,13 +179,11 @@ func RequireLogin(h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// RequireServiceOrLogin aceita ou o token estático de serviço (automação,
-// grava EMAIL_KEY="service-account" na trilha de auditoria) ou uma sessão de
-// login humano válida (RequireLogin). Usado nas rotas administrativas que
-// tanto automação quanto o dashboard precisam chamar.
-func RequireServiceOrLogin(h http.HandlerFunc) http.HandlerFunc {
+// RequireReaderOrLogin aceita o segredo de PROJECT_SDK_SECRETS do project
+// ou uma sessão de login.
+func RequireReaderOrLogin(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if authorization := r.Header.Get("Authorization"); authorization != "" && authorization == env.Get().ServiceClientAT {
+		if sdkSecretMatches(r) {
 			ctx := ctxutils.SetContext(r.Context(), ctxutils.EMAIL_KEY, ServiceAccountEmail)
 			h.ServeHTTP(w, r.WithContext(ctx))
 			return
@@ -175,18 +193,28 @@ func RequireServiceOrLogin(h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// RequireReaderOrLogin aceita, além do que RequireServiceOrLogin já aceita, o
-// token do SDK (SDK_CLIENT_AT). Use só em rotas de leitura: o token do SDK
-// recebe aqui o acesso de máquina, sem escopo por project.
-func RequireReaderOrLogin(h http.HandlerFunc) http.HandlerFunc {
+// RequireSDKOrLogin aceita o segredo de PROJECT_SDK_SECRETS do project, ou o login.
+func RequireSDKOrLogin(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if authorization := r.Header.Get("Authorization"); authorization != "" && authorization == env.Get().SDKClientAT {
+		if sdkSecretMatches(r) {
 			ctx := ctxutils.SetContext(r.Context(), ctxutils.EMAIL_KEY, ServiceAccountEmail)
 			h.ServeHTTP(w, r.WithContext(ctx))
 			return
 		}
+		RequireLogin(h).ServeHTTP(w, r)
+	}
+}
 
-		RequireServiceOrLogin(h).ServeHTTP(w, r)
+// RequireContentHubReader aceita qualquer segredo de PROJECT_SDK_SECRETS ou o login.
+func RequireContentHubReader(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		cfg := env.Get()
+		if cfg != nil && anySecret(r.Header.Get("Authorization"), cfg.ProjectSDKSecrets) {
+			ctx := ctxutils.SetContext(r.Context(), ctxutils.EMAIL_KEY, ServiceAccountEmail)
+			h.ServeHTTP(w, r.WithContext(ctx))
+			return
+		}
+		RequireLogin(h).ServeHTTP(w, r)
 	}
 }
 

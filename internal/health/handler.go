@@ -26,7 +26,7 @@ func NewHandler(ready func(ctx context.Context) error) *Handler {
 		"GET /ping":  handler.Ping,
 		"GET /ready": handler.Ready,
 		// shortcut: JSON do expvar; trocar pelo cliente Prometheus quando houver um coletor.
-		"GET /metrics": middlewares.RequireServiceOrLogin(expvar.Handler().ServeHTTP),
+		"GET /metrics": middlewares.RequireLogin(expvar.Handler().ServeHTTP),
 	}
 
 	return handler

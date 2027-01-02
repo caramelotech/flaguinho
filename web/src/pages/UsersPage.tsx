@@ -6,15 +6,15 @@ import { LoadError } from "../components/LoadError";
 import { Loading } from "../components/Loading";
 import { PageHead } from "../components/PageHead";
 import { type User, UserForm, type UserInput } from "../components/UserForm";
-import { useMe, useSession } from "../session";
+import { managesUsers, useMe, useSession } from "../session";
 
 const EMAIL_EXISTS = "Já existe um usuário com este email.";
-const LAST_ADMIN = "O último administrador não pode ser removido nem virar member.";
+const LAST_OWNER = "O último owner não pode ser removido nem perder o papel de owner.";
 const USER_GONE = "Este usuário não existe mais. A lista foi atualizada.";
 
 export function UsersPage() {
-  const { role } = useMe();
-  if (role === "admin") return <UserList />;
+  const me = useMe();
+  if (managesUsers(me)) return <UserList />;
   return (
     <>
       <PageHead title="Usuários" />
@@ -37,7 +37,6 @@ function UserList() {
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
   const [busy, setBusy] = useState(false);
 
-  /** Busca a lista. Em caso de falha mostra o erro na página e devolve false. */
   const refresh = useCallback(async () => {
     setLoadError(null);
     try {
@@ -65,11 +64,10 @@ function UserList() {
     setDialog(next);
   }
 
-  /** Quem altera a própria conta pode perder o acesso a esta página. */
   async function refreshAfterWrite(email: string) {
     if (email === me.email) {
       const next = await reload();
-      if (next.status !== "signed-in" || next.me.role !== "admin" || next.me.must_change_password) return;
+      if (next.status !== "signed-in" || !managesUsers(next.me) || next.me.must_change_password) return;
     }
     await refresh();
   }
@@ -85,9 +83,9 @@ function UserList() {
     return null;
   }
 
-  async function edit({ role, projects }: UserInput, email: string): Promise<string | null> {
+  async function edit({ owner, grants }: UserInput, email: string): Promise<string | null> {
     try {
-      await call("PATCH", userPath(email), { role, projects });
+      await call("PATCH", userPath(email), { owner, grants });
     } catch (failure) {
       return explainFailure(failure);
     }
@@ -109,7 +107,7 @@ function UserList() {
   }
 
   async function explainFailure(failure: unknown): Promise<string> {
-    if (hasStatus(failure, 409)) return LAST_ADMIN;
+    if (hasStatus(failure, 409)) return LAST_OWNER;
     if (!hasStatus(failure, 404)) return describeError(failure);
     return (await refresh()) ? USER_GONE : GENERIC_ERROR;
   }
@@ -125,7 +123,7 @@ function UserList() {
 
   return (
     <>
-      <PageHead title="Usuários" text="Admin acessa tudo. Member acessa só os projects liberados.">
+      <PageHead title="Usuários" text="Owner acessa tudo. Os demais papéis valem em cada project.">
         {users && (
           <button className="btn btn--primary" type="button" onClick={() => openDialog({ kind: "create" })}>
             <Icon name="plus" />
@@ -145,20 +143,16 @@ function UserList() {
           <UserTable
             users={users}
             busy={busy}
+            owner={me.owner}
             onEdit={(user) => openDialog({ kind: "edit", user })}
             onRequirePasswordChange={requirePasswordChange}
             onDelete={(user) => openDialog({ kind: "delete", user })}
           />
         </div>
       )}
-      {dialog?.kind === "create" && <UserForm projects={projects} onSave={create} onClose={closeDialog} />}
+      {dialog?.kind === "create" && <UserForm projects={projects} caller={me} onSave={create} onClose={closeDialog} />}
       {dialog?.kind === "edit" && (
-        <UserForm
-          user={dialog.user}
-          projects={projects}
-          onSave={(input) => edit(input, dialog.user.email)}
-          onClose={closeDialog}
-        />
+        <UserForm user={dialog.user} projects={projects} caller={me} onSave={(input) => edit(input, dialog.user.email)} onClose={closeDialog} />
       )}
       {dialog?.kind === "delete" && (
         <ConfirmDialog
@@ -176,12 +170,13 @@ function UserList() {
 type UserTableProps = {
   users: User[];
   busy: boolean;
+  owner: boolean;
   onEdit(user: User): void;
   onRequirePasswordChange(user: User): void;
   onDelete(user: User): void;
 };
 
-function UserTable({ users, busy, onEdit, onRequirePasswordChange, onDelete }: UserTableProps) {
+function UserTable({ users, busy, owner, onEdit, onRequirePasswordChange, onDelete }: UserTableProps) {
   return (
     <table className="stacked">
       <thead>
@@ -201,21 +196,15 @@ function UserTable({ users, busy, onEdit, onRequirePasswordChange, onDelete }: U
               {user.email}
               {user.must_change_password && <span className="pending">Troca de senha pendente</span>}
             </th>
-            <td>{user.role}</td>
+            <td>{user.owner ? "owner" : "grant"}</td>
             <td>
               <UserProjects user={user} />
             </td>
             <td className="actions">
-              <button
-                className="btn btn--quiet"
-                type="button"
-                aria-label={`Editar ${user.email}`}
-                disabled={busy}
-                onClick={() => onEdit(user)}
-              >
+              <button className="btn btn--quiet" type="button" aria-label={`Editar ${user.email}`} disabled={busy} onClick={() => onEdit(user)}>
                 Editar
               </button>
-              {!user.must_change_password && (
+              {owner && !user.must_change_password && (
                 <button
                   className="btn btn--quiet"
                   type="button"
@@ -226,15 +215,17 @@ function UserTable({ users, busy, onEdit, onRequirePasswordChange, onDelete }: U
                   Exigir troca de senha
                 </button>
               )}
-              <button
-                className="btn btn--quiet btn--danger"
-                type="button"
-                aria-label={`Remover ${user.email}`}
-                disabled={busy}
-                onClick={() => onDelete(user)}
-              >
-                Remover
-              </button>
+              {owner && (
+                <button
+                  className="btn btn--quiet btn--danger"
+                  type="button"
+                  aria-label={`Remover ${user.email}`}
+                  disabled={busy}
+                  onClick={() => onDelete(user)}
+                >
+                  Remover
+                </button>
+              )}
             </td>
           </tr>
         ))}
@@ -244,12 +235,14 @@ function UserTable({ users, busy, onEdit, onRequirePasswordChange, onDelete }: U
 }
 
 function UserProjects({ user }: { user: User }) {
-  if (user.role === "admin") return "Todos";
-  if (!user.projects?.length) return "Nenhum";
+  if (user.owner) return "Todos";
+  if (!user.grants?.length) return "Nenhum";
   return (
     <ul className="chips mono">
-      {user.projects.map((project) => (
-        <li key={project}>{project}</li>
+      {user.grants.map((grant) => (
+        <li key={grant.project}>
+          {grant.project} {grant.role}
+        </li>
       ))}
     </ul>
   );

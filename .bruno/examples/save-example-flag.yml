@@ -18,7 +18,12 @@ http:
           "percent": 50
         }
       }
-  auth: inherit
+  auth:
+    type: none
+  headers:
+    - name: Cookie
+      value: "ff_session={{sessionToken}}"
+      description: "Sessão gravada por auth/Login"
 
 runtime:
   assertions:
@@ -42,7 +47,7 @@ docs: |-
 
   ## Autenticação
 
-  Herdada: token de serviço.
+  Cookie `ff_session`, com a senha inicial já trocada.
 
   ## Dependências
 
@@ -53,7 +58,7 @@ docs: |-
   | Status | Quando |
   | ------ | ------ |
   | 204 | Criada ou atualizada, sem corpo |
-  | 401 | Sem token de serviço nem sessão válida |
+  | 401 | Sem sessão válida |
 
   ## Efeitos colaterais
 

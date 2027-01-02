@@ -18,14 +18,47 @@ import (
 // is whatever the test wires into allowed, no user lookup involved.
 type fakeChecker struct {
 	allowed map[string]bool
+	owner   string
 }
 
 func (f fakeChecker) HasProjectAccess(ctx context.Context, email, project string) (bool, error) {
+	if f.owner != "" && email == f.owner {
+		return true, nil
+	}
 	return f.allowed[project], nil
 }
 
 func (f fakeChecker) MustChangePassword(ctx context.Context, email string) (bool, error) {
 	return false, nil
+}
+
+func (f fakeChecker) RoleOnProject(ctx context.Context, email, project string) (string, error) {
+	if f.allowed[project] {
+		return "admin", nil
+	}
+	return "", nil
+}
+
+func (f fakeChecker) CanOpenProject(ctx context.Context, email string) (bool, error) {
+	return false, nil
+}
+
+func (f fakeChecker) GrantAdmin(ctx context.Context, email, project string) error {
+	return nil
+}
+
+func (f fakeChecker) IsOwner(ctx context.Context, email string) (bool, error) {
+	return f.owner != "" && email == f.owner, nil
+}
+
+func testSecrets() env.Environment {
+	return env.Environment{
+		SecretKey: "test-secret",
+		ProjectSDKSecrets: map[string]string{
+			"checkout": "sdk-token",
+			"billing":  "sdk-billing",
+		},
+	}
 }
 
 func newTestMux(t *testing.T, service *Service, checker ProjectAccessChecker) *http.ServeMux {
@@ -53,7 +86,7 @@ func loginCookie(t *testing.T, email string) *http.Cookie {
 // at all (open to anyone, logged in or not) — this test would have caught
 // that.
 func TestRequireProjectAccess_GetAll(t *testing.T) {
-	env.Override(env.Environment{SecretKey: "test-secret", ServiceClientAT: "service-token"})
+	env.Override(testSecrets())
 
 	control := gomock.NewController(t)
 	repo := NewMockFeatureFlagRepository(control)
@@ -98,9 +131,9 @@ func TestRequireProjectAccess_GetAll(t *testing.T) {
 		}
 	})
 
-	t.Run("static service token bypasses project scoping (automation, not a project-scoped human)", func(t *testing.T) {
+	t.Run("sdk secret of the project reads that project", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/featureflag/billing/all", nil)
-		req.Header.Set("Authorization", "service-token")
+		req.Header.Set("Authorization", "sdk-billing")
 		rec := httptest.NewRecorder()
 
 		mux.ServeHTTP(rec, req)
@@ -109,16 +142,29 @@ func TestRequireProjectAccess_GetAll(t *testing.T) {
 			t.Errorf("status = %d, want %d, body=%s", rec.Code, http.StatusOK, rec.Body.String())
 		}
 	})
+
+	t.Run("sdk secret of another project cannot read billing", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/featureflag/billing/all", nil)
+		req.Header.Set("Authorization", "sdk-token")
+		rec := httptest.NewRecorder()
+
+		mux.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusUnauthorized {
+			t.Errorf("status = %d, want %d, body=%s", rec.Code, http.StatusUnauthorized, rec.Body.String())
+		}
+	})
 }
 
 // TestRequireProjectAccess_WriteAndReadByKey covers PATCH, DELETE/{key} and
 // GET/{key} — the routes requireProjectAccess was originally added for.
 func TestRequireProjectAccess_WriteAndReadByKey(t *testing.T) {
-	env.Override(env.Environment{SecretKey: "test-secret", ServiceClientAT: "service-token"})
+	env.Override(testSecrets())
 
 	control := gomock.NewController(t)
 	repo := NewMockFeatureFlagRepository(control)
 	flagID := uuid.New()
+	repo.EXPECT().ListProjects(gomock.Any()).Return([]string{"billing", "checkout"}, nil).AnyTimes()
 	repo.EXPECT().GetFF(gomock.Any(), gomock.Any(), gomock.Any()).
 		Return(Entity{ID: flagID, Version: 1}, nil).AnyTimes()
 	repo.EXPECT().SaveFFIfVersion(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
@@ -172,14 +218,14 @@ func TestRequireProjectAccess_WriteAndReadByKey(t *testing.T) {
 // same class of leak: GET /featureflag/projects must not reveal project
 // names the caller has no access to.
 func TestListProjects_FiltersToAccessibleProjects(t *testing.T) {
-	env.Override(env.Environment{SecretKey: "test-secret", ServiceClientAT: "service-token"})
+	env.Override(testSecrets())
 
 	control := gomock.NewController(t)
 	repo := NewMockFeatureFlagRepository(control)
 	repo.EXPECT().ListProjects(gomock.Any()).Return([]string{"billing", "checkout", "marketing"}, nil).AnyTimes()
 
 	service := NewFeatureflagService(repo, noopAuditor{})
-	checker := fakeChecker{allowed: map[string]bool{"checkout": true, "marketing": true}}
+	checker := fakeChecker{allowed: map[string]bool{"checkout": true, "marketing": true}, owner: "owner@example.com"}
 	mux := newTestMux(t, service, checker)
 
 	t.Run("member only sees granted project names", func(t *testing.T) {
@@ -198,9 +244,9 @@ func TestListProjects_FiltersToAccessibleProjects(t *testing.T) {
 		}
 	})
 
-	t.Run("service token sees every project", func(t *testing.T) {
+	t.Run("owner sees every project", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/featureflag/projects", nil)
-		req.Header.Set("Authorization", "service-token")
+		req.AddCookie(loginCookie(t, "owner@example.com"))
 		rec := httptest.NewRecorder()
 
 		mux.ServeHTTP(rec, req)
@@ -210,7 +256,19 @@ func TestListProjects_FiltersToAccessibleProjects(t *testing.T) {
 		}
 		got := rec.Body.String()
 		if !strings.Contains(got, "billing") || !strings.Contains(got, "checkout") || !strings.Contains(got, "marketing") {
-			t.Errorf("body = %s, want all three projects for a service account", got)
+			t.Errorf("body = %s, want all three projects for the owner", got)
+		}
+	})
+
+	t.Run("sdk secret cannot list projects", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/featureflag/projects", nil)
+		req.Header.Set("Authorization", "sdk-token")
+		rec := httptest.NewRecorder()
+
+		mux.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusUnauthorized {
+			t.Errorf("status = %d, want %d, body=%s", rec.Code, http.StatusUnauthorized, rec.Body.String())
 		}
 	})
 }
@@ -219,7 +277,7 @@ func TestListProjects_FiltersToAccessibleProjects(t *testing.T) {
 // answer a JSON boolean (`{"status": true, "version": 1}`), not a JSON string
 // (`{"status": "true"}`), so callers can unmarshal directly into a bool.
 func TestGetFeatureFlagBySDK_ReturnsBool(t *testing.T) {
-	env.Override(env.Environment{SecretKey: "test-secret", SDKClientAT: "sdk-token"})
+	env.Override(testSecrets())
 
 	control := gomock.NewController(t)
 	repo := NewMockFeatureFlagRepository(control)

@@ -1,6 +1,7 @@
 import { type FormEvent, useId, useState } from "react";
 import { describeError, hasStatus } from "../api";
 import { LogoutButton } from "../components/LogoutButton";
+import { PasswordField } from "../components/PasswordField";
 import { brokenPasswordRules, passwordRules } from "../password";
 import { useSession } from "../session";
 
@@ -40,26 +41,14 @@ export function PasswordPage() {
       <h1>Troque sua senha</h1>
       <p>Para continuar, troque a senha temporária por uma que só você conheça.</p>
       <form className="form" onSubmit={(event) => void submit(event)}>
-        <label className="field">
-          Senha atual
-          <input
-            type="password"
-            required
-            value={current}
-            autoComplete="current-password"
-            onChange={(event) => setCurrent(event.target.value)}
-          />
-        </label>
-        <label className="field">
-          Senha nova
-          <input
-            type="password"
-            value={password}
-            autoComplete="new-password"
-            aria-describedby={rulesId}
-            onChange={(event) => setPassword(event.target.value)}
-          />
-        </label>
+        <PasswordField label="Senha atual" value={current} autoComplete="current-password" required onChange={setCurrent} />
+        <PasswordField
+          label="Senha nova"
+          value={password}
+          autoComplete="new-password"
+          describedBy={rulesId}
+          onChange={setPassword}
+        />
         <ul className="rules" id={rulesId} aria-label="A senha nova precisa ter">
           {passwordRules.map((rule) => (
             <li key={rule.text} data-ok={rule.accepts(password)}>
@@ -67,15 +56,7 @@ export function PasswordPage() {
             </li>
           ))}
         </ul>
-        <label className="field">
-          Confirme a senha nova
-          <input
-            type="password"
-            value={confirmation}
-            autoComplete="new-password"
-            onChange={(event) => setConfirmation(event.target.value)}
-          />
-        </label>
+        <PasswordField label="Confirme a senha nova" value={confirmation} autoComplete="new-password" onChange={setConfirmation} />
         {error && (
           <p className="alert" role="alert">
             {error}

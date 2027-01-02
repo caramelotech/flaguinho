@@ -1,11 +1,16 @@
-export type Role = "admin" | "member";
+export type GrantRole = "viewer" | "writer" | "admin";
+
+export type Grant = { project: string; role: GrantRole };
 
 export type FakeUser = {
   email: string;
   password: string;
-  role: Role;
-  projects: string[];
+  owner?: boolean;
+  grants?: Grant[];
   must_change_password: boolean;
+  /** Fixtures antigas e a spec 013 ainda empurram role/projects. */
+  role?: string;
+  projects?: string[];
 };
 
 export type FakeFlag = {
@@ -52,8 +57,8 @@ export class FakeApi {
 
   reset() {
     this.users = [
-      user("admin@example.com", "Str0ng!pass", "admin", [], false),
-      user("member@example.com", "Str0ng!pass", "member", ["checkout"], false),
+      account("admin@example.com", "Str0ng!pass", true, [], false),
+      account("member@example.com", "Str0ng!pass", false, [{ project: "checkout", role: "writer" }], false),
     ];
     this.flags = new Map([
       ["checkout", [flag("checkout_v2", true, 10, ["ana"])]],
@@ -96,9 +101,7 @@ export class FakeApi {
       this.calls.push({ method, path, search: url.search, body, status: 0 });
       throw new TypeError("Failed to fetch");
     }
-    const response = override
-      ? text(override.status, override.body)
-      : this.route(method, path, body);
+    const response = override ? text(override.status, override.body) : this.route(method, path, body);
     this.calls.push({ method, path, search: url.search, body, status: response.status });
     return response;
   }
@@ -135,17 +138,24 @@ export class FakeApi {
       return this.deleteFlag(current, decodeURIComponent(remove[1]), decodeURIComponent(remove[2]), body);
     }
     const metrics = path.match(/^\/featureflag\/([^/]+)\/metrics\/([^/]+)$/);
-    if (method === "GET" && metrics) return this.histogram(decodeURIComponent(metrics[1]), decodeURIComponent(metrics[2]));
+    if (method === "GET" && metrics) return this.histogram(current, decodeURIComponent(metrics[1]), decodeURIComponent(metrics[2]));
 
-    if (current.role !== "admin" && path.startsWith("/users")) return text(403, "admin role required");
-    if (method === "GET" && path === "/users") return json(200, this.users.map(publicUser));
-    if (method === "POST" && path === "/users") return this.createUser(body);
-    const access = path.match(/^\/users\/([^/]+)$/);
-    if (method === "PATCH" && access) return this.updateUser(decodeURIComponent(access[1]), body);
-    if (method === "DELETE" && access) return this.removeUser(decodeURIComponent(access[1]));
+    if (path.startsWith("/users")) return this.usersRoute(current, method, path, body);
+    return text(404, "not found");
+  }
+
+  private usersRoute(current: FakeUser, method: string, path: string, body: any): Response {
+    const access = normalize(current);
+    if (!access.owner && !access.grants.some((grant) => grant.role === "admin")) {
+      return text(403, "no permission for this action");
+    }
+    if (method === "GET" && path === "/users") return json(200, this.visibleUsers(access).map(publicUser));
+    if (method === "POST" && path === "/users") return this.createUser(access, body);
+    const item = path.match(/^\/users\/([^/]+)$/);
+    if (method === "PATCH" && item) return this.updateUser(access, decodeURIComponent(item[1]), body);
+    if (method === "DELETE" && item) return this.removeUser(access, decodeURIComponent(item[1]));
     const requireChange = path.match(/^\/users\/([^/]+)\/require-password-change$/);
-    if (method === "POST" && requireChange) return this.requirePasswordChange(decodeURIComponent(requireChange[1]));
-
+    if (method === "POST" && requireChange) return this.requirePasswordChange(access, decodeURIComponent(requireChange[1]));
     return text(404, "not found");
   }
 
@@ -176,12 +186,22 @@ export class FakeApi {
   }
 
   private listFlags(current: FakeUser, project: string) {
-    if (!this.canAccess(current, project)) return text(403, "no access to this project");
+    if (!this.canRead(current, project)) return text(403, "no access to this project");
     return json(200, this.flags.get(project) ?? []);
   }
 
   private saveFlag(current: FakeUser, project: string, body: any) {
-    if (!this.canAccess(current, project)) return text(403, "no access to this project");
+    const access = normalize(current);
+    const exists = (this.flags.get(project) ?? []).length > 0 || this.flags.has(project);
+    if (!exists) {
+      if (!access.owner && !access.grants.some((grant) => grant.role === "writer" || grant.role === "admin")) {
+        return text(403, "no permission for this action");
+      }
+    } else {
+      const role = roleOn(access, project);
+      if (!role) return text(403, "no access to this project");
+      if (role === "viewer") return text(403, "no permission for this action");
+    }
     const list = this.flags.get(project) ?? [];
     const existing = list.find((item) => item.flag_name === body.flag_name);
     if (!body.id) {
@@ -189,21 +209,29 @@ export class FakeApi {
       const created = flag(body.flag_name, body.active, body.strategy?.percent ?? 0, body.strategy?.session_id ?? []);
       created.id = `id-${this.nextId++}`;
       this.flags.set(project, [...list, created]);
+      if (!exists && !access.owner) this.grantAdmin(current, project);
       return json(200, created);
     }
     if (!existing) return text(404, "featureflag not found");
+    if (roleOn(access, project) === "writer" && body.strategy !== undefined) {
+      return text(403, "no permission for this action");
+    }
     if (existing.id !== body.id || existing.version !== body.version) return json(409, existing);
     existing.active = body.active;
-    existing.strategy = {
-      percent: body.strategy?.percent ?? 0,
-      session_id: sessionsMap(body.strategy?.session_id ?? []),
-    };
+    if (body.strategy !== undefined) {
+      existing.strategy = {
+        percent: body.strategy?.percent ?? 0,
+        session_id: sessionsMap(body.strategy?.session_id ?? []),
+      };
+    }
     existing.version += 1;
     return json(200, existing);
   }
 
   private deleteFlag(current: FakeUser, project: string, name: string, body: any) {
-    if (!this.canAccess(current, project)) return text(403, "no access to this project");
+    const role = roleOn(normalize(current), project);
+    if (!role) return text(403, "no access to this project");
+    if (role !== "admin") return text(403, "no permission for this action");
     const list = this.flags.get(project) ?? [];
     const existing = list.find((item) => item.flag_name === name);
     if (!existing) return text(404, "featureflag not found");
@@ -215,36 +243,50 @@ export class FakeApi {
     return empty(204);
   }
 
-  private histogram(project: string, name: string) {
+  private histogram(current: FakeUser, project: string, name: string) {
+    if (!this.canRead(current, project)) return text(403, "no access to this project");
     const buckets = this.metrics.get(`${project}/${name}`) ?? [];
     return json(200, { buckets });
   }
 
-  private createUser(body: FakeUser) {
+  private createUser(caller: ReturnType<typeof normalize>, body: { email: string; password: string; owner?: boolean; grants?: Grant[] }) {
     if (this.users.some((item) => item.email === body.email)) return text(409, "email already exists");
-    this.users.push(user(body.email, body.password, body.role, body.projects ?? [], true));
+    const owner = Boolean(body.owner);
+    const grants = body.grants ?? [];
+    if (!caller.owner && (owner || grants.some((grant) => grant.role === "admin" || !caller.grants.some((item) => item.project === grant.project && item.role === "admin")))) {
+      return text(403, "no permission for this action");
+    }
+    this.users.push(account(body.email, body.password, owner, grants, true));
     return empty(201);
   }
 
-  private updateUser(email: string, body: { role: Role; projects: string[] }) {
+  private updateUser(caller: ReturnType<typeof normalize>, email: string, body: { owner?: boolean; grants?: Grant[] }) {
     const found = this.users.find((item) => item.email === email);
     if (!found) return text(404, "user not found");
-    if (body.role === "member" && this.isLastAdmin(email)) return text(409, "cannot demote the last remaining admin");
-    found.role = body.role;
-    found.projects = body.role === "admin" ? [] : (body.projects ?? []);
+    const current = normalize(found);
+    if (!caller.owner) {
+      if (body.owner || current.owner) return text(403, "no permission for this action");
+    }
+    if (current.owner && !body.owner && this.ownerCount() <= 1) return text(409, "cannot remove the last remaining owner");
+    found.owner = Boolean(body.owner);
+    found.grants = body.owner ? [] : (body.grants ?? []);
+    found.role = undefined;
+    found.projects = undefined;
     return empty(204);
   }
 
-  private removeUser(email: string) {
+  private removeUser(caller: ReturnType<typeof normalize>, email: string) {
+    if (!caller.owner) return text(403, "no permission for this action");
     const found = this.users.find((item) => item.email === email);
     if (!found) return text(404, "user not found");
-    if (this.isLastAdmin(email)) return text(409, "cannot remove the last remaining admin");
+    if (normalize(found).owner && this.ownerCount() <= 1) return text(409, "cannot remove the last remaining owner");
     this.users = this.users.filter((item) => item.email !== email);
     if (this.session === email) this.session = null;
     return empty(204);
   }
 
-  private requirePasswordChange(email: string) {
+  private requirePasswordChange(caller: ReturnType<typeof normalize>, email: string) {
+    if (!caller.owner) return text(403, "no permission for this action");
     const found = this.users.find((item) => item.email === email);
     if (!found) return text(404, "user not found");
     found.must_change_password = true;
@@ -255,19 +297,36 @@ export class FakeApi {
     return this.users.find((item) => item.email === this.session) ?? null;
   }
 
-  private canAccess(current: FakeUser, project: string) {
-    return current.role === "admin" || current.projects.includes(project);
+  private canRead(current: FakeUser, project: string) {
+    return roleOn(normalize(current), project) !== "";
   }
 
   private projectsFor(current: FakeUser) {
     const names = [...this.flags.entries()].filter(([, list]) => list.length > 0).map(([name]) => name);
-    if (current.role === "admin") return names.sort();
-    return names.filter((name) => current.projects.includes(name)).sort();
+    const access = normalize(current);
+    if (access.owner) return names.sort();
+    return names.filter((name) => access.grants.some((grant) => grant.project === name)).sort();
   }
 
-  private isLastAdmin(email: string) {
-    const admins = this.users.filter((item) => item.role === "admin");
-    return admins.length === 1 && admins[0].email === email;
+  private visibleUsers(caller: ReturnType<typeof normalize>) {
+    if (caller.owner) return this.users;
+    const projects = caller.grants.filter((grant) => grant.role === "admin").map((grant) => grant.project);
+    return this.users.filter((item) => {
+      const access = normalize(item);
+      return !access.owner && access.grants.some((grant) => projects.includes(grant.project));
+    });
+  }
+
+  private ownerCount() {
+    return this.users.filter((item) => normalize(item).owner).length;
+  }
+
+  private grantAdmin(user: FakeUser, project: string) {
+    const access = normalize(user);
+    user.owner = false;
+    user.grants = [...access.grants.filter((grant) => grant.project !== project), { project, role: "admin" }];
+    user.role = undefined;
+    user.projects = undefined;
   }
 }
 
@@ -282,15 +341,31 @@ export function flag(name: string, active: boolean, percent: number, sessions: s
   };
 }
 
-function user(email: string, password: string, role: Role, projects: string[], mustChange: boolean): FakeUser {
-  return { email, password, role, projects, must_change_password: mustChange };
+function account(email: string, password: string, owner: boolean, grants: Grant[], mustChange: boolean): FakeUser {
+  return { email, password, owner, grants, must_change_password: mustChange };
+}
+
+function normalize(item: FakeUser): { owner: boolean; grants: Grant[] } {
+  if (item.owner || (item.grants && item.grants.length > 0 && !item.role)) {
+    return { owner: Boolean(item.owner), grants: item.grants ?? [] };
+  }
+  if (item.role === "admin" && !(item.projects?.length)) return { owner: true, grants: [] };
+  if (!item.role) return { owner: Boolean(item.owner), grants: item.grants ?? [] };
+  const role: GrantRole = item.role === "member" ? "writer" : (item.role as GrantRole);
+  return { owner: false, grants: (item.projects ?? []).map((project) => ({ project, role })) };
+}
+
+function roleOn(access: { owner: boolean; grants: Grant[] }, project: string) {
+  if (access.owner) return "admin";
+  return access.grants.find((grant) => grant.project === project)?.role ?? "";
 }
 
 function publicUser(item: FakeUser) {
+  const access = normalize(item);
   return {
     email: item.email,
-    role: item.role,
-    projects: item.role === "admin" ? null : item.projects,
+    owner: access.owner,
+    grants: access.grants,
     must_change_password: item.must_change_password,
   };
 }

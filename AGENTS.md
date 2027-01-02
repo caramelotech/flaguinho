@@ -15,6 +15,8 @@ The repo ships both the **server** (`cmd/`, `internal/`) and the **client SDKs**
 
 ```sh
 go run ./cmd/flaguinho       # run the server (listens on :3000, or PORT)
+make seed                    # rewrite legacy admin/member accounts to owner and grants
+make sdk-key                 # ask for the project username and print an SDK password for PROJECT_SDK_SECRETS
 go test ./... --race         # server tests (matches CI)
 go -C sdk test ./... --race  # SDK tests: ./... at the root does not include them
 go test ./internal/featureflag -run TestName   # single package / single test
@@ -33,7 +35,7 @@ MongoDB tests run only when `MONGODB_TEST_URI` is set (CI sets it); with `make i
 
 ## Runtime prerequisites & gotchas
 
-- **Required env vars** (validated by `cleanenv` in `internal/env/env.go`, `env-required`): `SECRET_KEY`, `SERVICE_CLIENT_AT`, `SDK_CLIENT_AT`. The server `log.Fatal`s at startup if any is missing.
+- **Required env vars** (validated by `cleanenv` in `internal/env/env.go`, `env-required`): `SECRET_KEY`, `PROJECT_SDK_SECRETS`. The SDK secret is a JSON object of `project` to secret; `{}` is valid. Invalid JSON stops startup. `SERVICE_CLIENT_AT` and `SDK_CLIENT_AT` are no longer read. On startup, after `SeedFirstAdmins`, the server rewrites legacy `admin`/`member` accounts to `owner` and `grants` before serving. `make seed` repeats that rewrite.
 - **`REPOSITORY_TYPE`** selects the persistence backend: `jsonfile` (default in code) writes to `data/*.json` under the CWD (git-ignored; files left in the CWD by older versions are moved there at startup); `mongodb` (used by docker-compose) requires `MONGODB_URI` and `MONGODB_NAME`. Any other value stops the startup.
 - **Auth is per route.** `internal/app.NewRouter` applies only `middlewares.Logger` and a body-size limit to everything. Each handler protects its own routes in its route table, so a new route is public until you wrap it. `/dashboard/` is public on purpose: it only serves the static app, and every API route behind it checks the session.
 - **The dashboard is not in git.** `internal/dashboard/dist` only versions a `.gitkeep`, so `go build` and `go test` work without Node. Without `make web`, `/dashboard/` answers `503` and the API works normally. The Docker image builds it.
@@ -48,7 +50,7 @@ Every route is also served under `/v1`. `internal/health` owns `/ping`, `/ready`
 
 Each domain (`internal/featureflag`, `internal/contenthub`) follows the same layering:
 
-- `*_handle.go` - HTTP handlers; owns its route table and URL prefix. Admin routes in both domains are wrapped with `middlewares.RequireServiceOrLogin`, except the routes the SDKs read (`GET /featureflag/{project}/all`, `GET /contenthubs`, `GET /contenthub/sdk/{key}`), which use `middlewares.RequireReaderOrLogin` to also accept `SDK_CLIENT_AT`; Content Hub has no project, so its writes also need the admin role (`middlewares.RequireAdmin`); only the flag SDK route (`/featureflag/{project}/sdk/{key}`) uses `middlewares.Authorization` + `middlewares.CheckPermission(...)`.
+- `*_handle.go` - HTTP handlers; owns its route table and URL prefix. Feature-flag admin routes use `middlewares.RequireLogin`, and flag writes also check the login role (`viewer`, `writer`, `admin`, or owner). SDK flag reads, metrics status and metrics ingest use the project secret from `PROJECT_SDK_SECRETS`. Content Hub list and `GET /contenthub/sdk/{key}` accept any `PROJECT_SDK_SECRETS` value or a login. Content Hub writes and `GET /contenthub/{key}` require login; writes also require owner. User routes require login and apply the owner/admin grant table.
 
 **Updates via polling:**
 - There is no server-push channel - flag changes are picked up by the SDK on its next poll. The service layer just persists to the repository on create/update; there is no pub/sub or SSE.
@@ -56,7 +58,7 @@ Each domain (`internal/featureflag`, `internal/contenthub`) follows the same lay
 
 **Strategy evaluation** (percentage / session-based rollout, only for active flags: `active: false` turns the flag off for everyone) is shared logic used both server-side (`Entity.SetStrategy`) and in the SDK (`Flag.ValidateStrategy` / `Balancer` / `Increment`). The strategy types and evaluation live only in `sdk/stg` (including Content Hub's `BalancerStrategy` / `SessionsStrategies`); `internal/strategy` aliases them and adds the DTO. The server may import `sdk/stg`; the SDK must never import `internal/`.
 
-**Auth model** (`internal/middlewares`): two static bearer tokens map to permissions - `SERVICE_CLIENT_AT` → `SERVICE_CLIENT` (write/admin), `SDK_CLIENT_AT` → `SDK_CLIENT` (SDK read via `/sdk/{key}` routes and the two listings; the SDK sends it via `WithToken`). `Authorization` reads the `Authorization` header and stores the resolved client name in the request context (`internal/ctxutils`); `CheckPermission` gates the handler on it. Login sessions are a JWT cookie (`internal/authutils`) issued by `/auth` and checked by `RequireLogin`, `RequireServiceOrLogin` and `RequireReaderOrLogin`. `middlewares.Authentication` is not used by any route.
+**Auth model** (`internal/middlewares`): machine auth compares the raw `Authorization` header with `PROJECT_SDK_SECRETS` for the path project. That secret reads that project's flags, reads metrics status and writes metrics. It does not write flags. Any SDK secret reads the Content Hub list and `/contenthub/sdk/{key}`. Login sessions are a JWT cookie (`internal/authutils`) issued by `/auth` and checked by `RequireLogin`, `RequireReaderOrLogin`, `RequireSDKOrLogin` and `RequireContentHubReader`. Accounts use `owner` plus per-project `grants` (`viewer`, `writer`, `admin`). `middlewares.Authentication` is not used by any route.
 
 **Dashboard (`web/`):** React, React Router and Vite in TypeScript, served at `/dashboard/`. It only uses the public JSON API: `src/api.ts` is the single place that calls `fetch` and knows the `/v1` prefix, and `src/session.tsx` handles the end of the session and the forced password change. Colors, logo and favicon are imported from `site/assets`, so do not declare colors in `web/`. `/auth/login` only redirects to `/dashboard/login`.
 

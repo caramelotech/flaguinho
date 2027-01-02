@@ -38,12 +38,16 @@ func (mr *MongoDBRepository) Create(ctx context.Context, input Entity) error {
 	ctx, cancel := context.WithTimeout(ctx, mr.timeout)
 	defer cancel()
 
+	grants := input.Grants
+	if grants == nil {
+		grants = []Grant{}
+	}
 	doc := bson.M{
 		"_id":              input.ID,
 		email:              input.Email,
 		passwordHash:       input.PasswordHash,
-		role:               input.Role,
-		projects:           input.Projects,
+		ownerField:         input.Owner,
+		grantsField:        grants,
 		createdAt:          input.CreatedAt,
 		mustChangePassword: input.MustChangePassword,
 	}
@@ -58,8 +62,15 @@ func (mr *MongoDBRepository) Update(ctx context.Context, input Entity) error {
 	ctx, cancel := context.WithTimeout(ctx, mr.timeout)
 	defer cancel()
 
+	grants := input.Grants
+	if grants == nil {
+		grants = []Grant{}
+	}
 	filter := bson.M{emailIndexModel.String(): input.Email}
-	update := bson.M{"$set": bson.M{role: input.Role, projects: input.Projects}}
+	update := bson.M{
+		"$set":   bson.M{ownerField: input.Owner, grantsField: grants},
+		"$unset": bson.M{role: "", projects: ""},
+	}
 
 	result, err := mr.collection.UpdateOne(ctx, filter, update)
 	if err != nil {
@@ -120,17 +131,15 @@ func (mr *MongoDBRepository) GetByEmail(ctx context.Context, emailInput string) 
 	defer cancel()
 
 	filter := bson.M{emailIndexModel.String(): emailInput}
-	var entity Entity
-
-	err := mr.collection.FindOne(ctx, filter).Decode(&entity)
+	var raw bson.M
+	err := mr.collection.FindOne(ctx, filter).Decode(&raw)
 	if err != nil {
 		if err == mongo.ErrNoDocuments {
 			return Entity{}, errorutils.NewNotFoundError("user")
 		}
 		return Entity{}, err
 	}
-
-	return entity, nil
+	return entityFromDoc(raw)
 }
 
 func (mr *MongoDBRepository) Delete(ctx context.Context, emailInput string) error {
@@ -162,8 +171,12 @@ func (mr *MongoDBRepository) ListAll(ctx context.Context) ([]Entity, error) {
 
 	result := make([]Entity, 0)
 	for cursor.Next(ctx) {
-		var entity Entity
-		if err := cursor.Decode(&entity); err != nil {
+		var raw bson.M
+		if err := cursor.Decode(&raw); err != nil {
+			return nil, err
+		}
+		entity, err := entityFromDoc(raw)
+		if err != nil {
 			return nil, err
 		}
 		result = append(result, entity)
@@ -174,4 +187,22 @@ func (mr *MongoDBRepository) ListAll(ctx context.Context) ([]Entity, error) {
 	}
 
 	return result, nil
+}
+
+func entityFromDoc(raw bson.M) (Entity, error) {
+	encoded, err := bson.Marshal(raw)
+	if err != nil {
+		return Entity{}, err
+	}
+	var entity Entity
+	if err := bson.Unmarshal(encoded, &entity); err != nil {
+		return Entity{}, err
+	}
+	if _, ok := raw[ownerField]; !ok {
+		entity.Legacy = true
+	}
+	if entity.Grants == nil && !entity.Legacy {
+		entity.Grants = []Grant{}
+	}
+	return entity, nil
 }

@@ -6,24 +6,24 @@ import { Loading } from "../components/Loading";
 import { PageHead } from "../components/PageHead";
 import { describeActive, describeDistribution, type Flag, flagsPath, sortFlags } from "../flags";
 import { useProjects } from "../projects";
-import { useMe, useSession } from "../session";
+import { canOpenProject, useMe, useSession } from "../session";
 
 /** Linhas de flags no cartão. Acima disso, a última linha diz quantas faltam. */
 const MAX_ROWS = 4;
 
 export function ProjectsPage() {
-  const { role } = useMe();
+  const me = useMe();
   const { projects, error, reload } = useProjects();
-  const isAdmin = role === "admin";
+  const canCreate = canOpenProject(me);
 
   return (
     <>
       <PageHead title="Projects" text="Cada project separa as flags de uma aplicação ou de um time.">
-        {isAdmin && <NewProjectLink />}
+        {canCreate && <NewProjectLink />}
       </PageHead>
       {error && <LoadError text={error} onRetry={reload} />}
       {!projects && !error && <Loading text="Carregando os projects." shape="cards" />}
-      {projects?.length === 0 && <NoProjects isAdmin={isAdmin} />}
+      {projects?.length === 0 && <NoProjects canCreate={canCreate} />}
       {projects && projects.length > 0 && (
         <ul className="projects">
           {projects.map((project) => (
@@ -44,12 +44,12 @@ function NewProjectLink() {
   );
 }
 
-function NoProjects({ isAdmin }: { isAdmin: boolean }) {
+function NoProjects({ canCreate }: { canCreate: boolean }) {
   return (
     <div className="empty">
-      <h2>{isAdmin ? "Crie o primeiro project" : "Nenhum project liberado"}</h2>
+      <h2>{canCreate ? "Crie o primeiro project" : "Nenhum project liberado"}</h2>
       <p>
-        {isAdmin
+        {canCreate
           ? "Dê um nome ao project e crie a primeira flag dele na mesma tela."
           : "Peça a um administrador para liberar um project para a sua conta."}
       </p>

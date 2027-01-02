@@ -100,10 +100,10 @@
         </div>
 
         <div class="callout">
-          <strong>Autenticação:</strong> envie <code>Authorization</code> com o valor de <code>SERVICE_CLIENT_AT</code>
-          (<code>service</code> nos exemplos). A lista e
-          <code>/contenthub/sdk/{key}</code> também aceitam <code>SDK_CLIENT_AT</code> (<code>sdk</code>).
-          No login, qualquer usuário lê, mas só <code>admin</code> cria, altera e remove.
+          <strong>Autenticação:</strong> a lista e <code>/contenthub/sdk/{key}</code> aceitam qualquer segredo de
+          <code>PROJECT_SDK_SECRETS</code> (<code>sdk-checkout</code> nos exemplos) ou o login.
+          <code>GET /contenthub/{key}</code> exige login. Criar, alterar e remover exige login de owner.
+          Segredo de máquina não escreve o Content Hub.
         </div>
 
         <div class="callout callout--warn">
@@ -120,7 +120,7 @@
         <div class="code">
           <div class="code__bar"><span>curl</span></div>
           <pre>curl -X PATCH http://localhost:3000/contenthub \
-  -H <span class="tok-str">"Authorization: service"</span> \
+  -b /tmp/flaguinho.jar \
   -H <span class="tok-str">"Content-Type: application/json"</span> \
   -d '{
   <span class="tok-key">"key"</span>: <span class="tok-str">"homepage_banner"</span>,
@@ -158,7 +158,7 @@
         <div class="code">
           <div class="code__bar"><span>Go</span></div>
           <pre>hub := contenthub.NewContenthubSDK(<span class="tok-str">"http://localhost:3000"</span>).
-  WithToken(<span class="tok-str">"sdk"</span>) <span class="tok-cm">// SDK_CLIENT_AT</span>
+  WithToken(<span class="tok-str">"sdk-checkout"</span>) <span class="tok-cm">// qualquer segredo de PROJECT_SDK_SECRETS</span>
 go hub.Listen(ctx)
 
 raw, err := hub.Content(<span class="tok-str">"homepage_banner"</span>).Err()
@@ -171,16 +171,16 @@ personalized, _ := hub.Content(<span class="tok-str">"homepage_banner"</span>, s
         <div class="code">
           <div class="code__bar"><span>shell</span></div>
           <pre>curl http://localhost:3000/contenthubs \
-  -H <span class="tok-str">"Authorization: sdk"</span>
+  -H <span class="tok-str">"Authorization: sdk-checkout"</span>
 
 curl http://localhost:3000/contenthub/homepage_banner \
-  -H <span class="tok-str">"Authorization: service"</span>
+  -b /tmp/flaguinho.jar
 
 curl http://localhost:3000/contenthub/sdk/homepage_banner \
-  -H <span class="tok-str">"Authorization: sdk"</span>
+  -H <span class="tok-str">"Authorization: sdk-checkout"</span>
 
 curl -X DELETE http://localhost:3000/contenthub/homepage_banner \
-  -H <span class="tok-str">"Authorization: service"</span></pre>
+  -b /tmp/flaguinho.jar</pre>
         </div>
       </main>
     </div>

@@ -23,7 +23,7 @@ docs: |-
 
   ## Regras do recurso
 
-  - Escrita e leitura administrativa usam o token de serviço; `Get Flag For SDK` só aceita o de SDK; `List Flags`, `Metrics Status` e `Metrics Ingest` aceitam o token de SDK, o de serviço ou o login. `Metrics Histogram` aceita o token de serviço ou o login e recusa o token de SDK.
+  - Escrita, leitura administrativa e histograma usam o cookie `ff_session`. `Get Flag For SDK`, `List Flags`, `Metrics Status` e `Metrics Ingest` aceitam o segredo de `PROJECT_SDK_SECRETS` do project. O histograma recusa esse segredo.
   - Com `active: false` a flag fica desligada para todos, mesmo com strategy. A strategy só é avaliada em flags ativas.
   - Com `session_id`, só as sessões da lista recebem `true`. A lista tem prioridade sobre `percent`.
   - Com `percent`, o resultado é estável: a mesma dupla flag e sessão sempre cai no mesmo grupo.

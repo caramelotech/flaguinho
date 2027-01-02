@@ -9,7 +9,7 @@ import (
 	"github.com/caramelotech/flaguinho/sdk/contenthub"
 )
 
-const sdkClientToken = "sdk"
+const sdkClientToken = "sdk-checkout"
 
 func main() {
 	hub := contenthub.NewContenthubSDK("http://localhost:3000").

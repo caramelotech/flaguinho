@@ -19,4 +19,5 @@ docs: |-
 
   - A listagem fica em `/contenthubs`, no plural.
   - `GET` e `DELETE /contenthub/{key}` leem a chave do caminho. O formato antigo, `?key=`, ainda é aceito e tem prioridade.
-  - `/contenthub/sdk/{key}` e a listagem aceitam o token de SDK.
+  - `/contenthub/sdk/{key}` e a listagem aceitam qualquer segredo de `PROJECT_SDK_SECRETS` ou o login.
+  - `GET /contenthub/{key}` exige login. Escrita exige login de owner. Rode `auth/Login` e, no primeiro acesso, `auth/Change Password` antes de gravar.

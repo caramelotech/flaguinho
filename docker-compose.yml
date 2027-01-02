@@ -45,8 +45,7 @@ services:
       - METRICS_STORE=mongodb
       - MONGODB_IDX_TIMEOUT=2s
       - SECRET_KEY=secret
-      - SERVICE_CLIENT_AT=service
-      - SDK_CLIENT_AT=sdk
+      - PROJECT_SDK_SECRETS={"checkout":"sdk-checkout"}
       # admin@example.com / senha: admin (apenas para desenvolvimento local).
       # "$$" escapa o "$" da interpolação do próprio docker-compose (spec 003 §4.2).
       - ADMIN_USERS=admin@example.com:$$2a$$10$$6/oR1gXPk4QWpxNUcyTfz.fguFrPR.vplqcNERFZz0N2p1/iFFrZO

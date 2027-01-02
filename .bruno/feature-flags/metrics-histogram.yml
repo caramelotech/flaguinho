@@ -21,7 +21,12 @@ http:
       value: "1h"
       description: "5m ou 1h. Padrão 1h"
       enabled: false
-  auth: inherit
+  auth:
+    type: none
+  headers:
+    - name: Cookie
+      value: "ff_session={{sessionToken}}"
+      description: "Sessão gravada por auth/Login"
 
 runtime:
   assertions:
@@ -48,7 +53,7 @@ docs: |-
 
   ## Autenticação
 
-  Herdada: token de serviço. Também aceita o cookie `ff_session`; nesse caso, `member` precisa ter acesso ao project e a senha inicial já trocada. O token do SDK (`SDK_CLIENT_AT`) recebe 401.
+  Cookie `ff_session`, com a senha inicial já trocada. O segredo do SDK recebe 401.
 
   ## Parâmetros de caminho
 
@@ -79,7 +84,7 @@ docs: |-
   | ------ | ------ |
   | 200 | Histograma com `flagName`, `project`, `from`, `to`, `step` e `buckets` |
   | 400 | `project` inválido, ou `from`/`to`/`step` inválidos / janela acima de 48 horas |
-  | 401 | Sem token de serviço nem sessão válida, ou token do SDK |
+  | 401 | Sem sessão válida, ou segredo do SDK |
   | 403 | Na sessão: sem acesso ao project ou troca de senha pendente |
   | 404 | Métricas desligadas (`metrics_disabled`) ou flag inexistente/apagada (`not found featureflag`) |
   | 503 | Falha do store de métricas (`metrics store unavailable`) |

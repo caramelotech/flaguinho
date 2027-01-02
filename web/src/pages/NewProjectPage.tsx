@@ -4,12 +4,12 @@ import { ADMIN_ONLY, describeError, hasStatus } from "../api";
 import { PageHead } from "../components/PageHead";
 import { flagsPath, INVALID_FLAG_NAME, INVALID_PROJECT, isValidFlagName, isValidProject } from "../flags";
 import { useProjects } from "../projects";
-import { useMe, useSession } from "../session";
+import { canOpenProject, useMe, useSession } from "../session";
 
 const PROJECT_EXISTS = "Já existe um project com esse nome.";
 
 export function NewProjectPage() {
-  const { role } = useMe();
+  const me = useMe();
   return (
     <>
       <PageHead
@@ -17,7 +17,7 @@ export function NewProjectPage() {
         crumbs={[{ to: "/projects", label: "Projects" }]}
         text="O project passa a existir com a primeira flag, então crie os dois aqui."
       />
-      {role === "admin" ? (
+      {canOpenProject(me) ? (
         <NewProjectForm />
       ) : (
         <p className="alert" role="alert">

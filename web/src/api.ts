@@ -14,6 +14,7 @@ export const ADMIN_ONLY = "Só administradores acessam esta página.";
 const forbiddenTexts: Record<string, string> = {
   "no access to this project": "Você não tem acesso a este project.",
   "admin role required": ADMIN_ONLY,
+  "no permission for this action": "Você não tem permissão para esta ação.",
 };
 
 export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {

@@ -32,22 +32,23 @@ O ambiente `local` já traz os valores de desenvolvimento do `docker-compose.yml
 ## Ordem para testar na mão
 
 1. `health/Get Ping` e `health/Get Readiness`
-2. `feature-flags/Save Flag`, depois as leituras da mesma pasta
-3. `content-hub/Save Content`, depois as leituras da mesma pasta
-4. `feature-flags/Metrics Status`, `Metrics Ingest` e `Metrics Histogram` (métricas ligadas; a flag precisa existir)
-5. `auth/Login` e `auth/Get Me`
-6. No primeiro acesso, `auth/Change Password` antes de `users/`
+2. `auth/Login` e `auth/Get Me`
+3. No primeiro acesso, `auth/Change Password` antes da escrita de flag, de `users/` e da escrita do Content Hub
+4. `feature-flags/Save Flag`, depois as leituras da mesma pasta
+5. `content-hub/Save Content`, depois as leituras da mesma pasta
+6. `feature-flags/Metrics Status`, `Metrics Ingest` e `Metrics Histogram` (métricas ligadas; a flag precisa existir)
 7. Para o exemplo: `examples/Save Example Flag`, `make ex`, `examples/Get Example Checkout` e `examples/Get Example Metrics`
 
 ## Autenticação
 
-- **Flags e content hub**: não precisam de login. A collection envia `serviceToken` ou `sdkToken` no header `Authorization`, sem `Bearer`. Os valores devem ser iguais a `SERVICE_CLIENT_AT` e `SDK_CLIENT_AT` do servidor.
-- **Usuários**: exigem sessão de admin.
+- **Flags**: as leituras de SDK enviam `sdkToken` no header `Authorization`, sem `Bearer`. O valor deve ser o segredo de `checkout` em `PROJECT_SDK_SECRETS`. Escrita, leitura administrativa e histograma usam a sessão de login.
+- **Content Hub**: a lista e `Get Content For SDK` usam `sdkToken`. Gravar, ler por chave e apagar usam a sessão de owner.
+- **Usuários e Content Hub**: exigem sessão.
   1. Rode `auth/Login`. A sessão fica em `sessionToken` (runtime) e vale 24 horas.
-  2. No primeiro acesso, rode `auth/Change Password`. Até lá, `users/` responde 403.
+  2. No primeiro acesso, rode `auth/Change Password`. Até lá, `users/` e a escrita do Content Hub respondem 403.
   3. Depois da troca, mude `userPassword` no ambiente para a senha nova; a collection só se lembra dela até o Bruno fechar.
 
-O admin `admin@example.com` só existe se `ADMIN_USERS` estiver definida quando a base de usuários está vazia. O `docker-compose.yml` já define; com `go run ./cmd/flaguinho`, defina você (veja `.env_example`).
+O owner `admin@example.com` só existe se `ADMIN_USERS` estiver definida quando a base de usuários está vazia. O `docker-compose.yml` já define; com `go run ./cmd/flaguinho`, defina você (veja `.env_example`). A subida regrava conta antiga; `make seed` repete essa migração.
 
 ## Variáveis
 
@@ -56,8 +57,7 @@ O admin `admin@example.com` só existe se `ADMIN_USERS` estiver definida quando 
 | `baseUrl` | Ambiente | URL da API |
 | `exampleUrl` | Ambiente | URL do exemplo de feature flag (`make ex`) |
 | `exampleUser` | Pasta `examples` | Usuário enviado a `GET /checkout` |
-| `serviceToken` | Ambiente | Token de serviço (`SERVICE_CLIENT_AT`) |
-| `sdkToken` | Ambiente | Token de SDK (`SDK_CLIENT_AT`) |
+| `sdkToken` | Ambiente | Segredo de leitura de `checkout` (`PROJECT_SDK_SECRETS`) |
 | `userEmail`, `userPassword` | Ambiente | Login do admin local |
 | `newUserPassword` | Ambiente | Senha definida por `auth/Change Password` |
 | `sessionToken` | Runtime | Sessão gravada por `auth/Login` |

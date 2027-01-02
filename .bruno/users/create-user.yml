@@ -14,9 +14,9 @@ http:
       {
         "email": "{{memberEmail}}",
         "password": "{{memberPassword}}",
-        "role": "member",
-        "projects": [
-          "checkout"
+        "owner": false,
+        "grants": [
+          {"project": "checkout", "role": "writer"}
         ]
       }
 
@@ -42,7 +42,7 @@ docs: |-
 
   ## Autenticação
 
-  Cookie `ff_session` de um usuário `admin` com a senha inicial já trocada. O token de serviço **não** é aceito.
+  Cookie `ff_session` de um owner, ou de um admin do project, com a senha inicial já trocada. O segredo de máquina **não** é aceito.
 
   ## Corpo
 
@@ -50,17 +50,17 @@ docs: |-
   | ----- | ---- | ----------- | ------ |
   | `email` | string | sim | Único; o formato não é validado |
   | `password` | string | sim | Não pode ser vazia; as regras de senha forte não se aplicam aqui |
-  | `role` | enum | não | `member` (padrão) ou `admin` |
-  | `projects` | string[] | não | Projects liberados; só importa para `member` |
+  | `owner` | boolean | não | Só o owner cria outro owner |
+  | `grants` | object[] | não | `{project, role}` com `viewer`, `writer` ou `admin`. Admin do project só concede `viewer` ou `writer` nos projects dele |
 
   ## Respostas
 
   | Status | Quando |
   | ------ | ------ |
   | 201 | Criado, sem corpo |
-  | 400 | JSON inválido, `email` ou `password` vazios, ou `role` desconhecido |
+  | 400 | JSON inválido, `email` ou `password` vazios, grant inválido ou repetido |
   | 401 | Sem sessão ou sessão inválida |
-  | 403 | Usuário não é admin, ou a troca de senha está pendente |
+  | 403 | Sem permissão para essa ação, ou a troca de senha está pendente |
   | 409 | E-mail já cadastrado |
 
   ## Efeitos colaterais

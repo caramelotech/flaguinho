@@ -30,10 +30,10 @@ O pedido desta entrega troca o par `admin`/`member` por quatro papéis: viewer, 
 - Limitar o writer a criar flag, ativar e desativar. Na criação, o writer pode mandar a estratégia. Depois disso, não edita estratégia e não apaga.
 - Deixar o admin, no project em que é admin, editar estratégia, apagar flag, criar, ativar, desativar e gerenciar viewer e writer.
 - Deixar o owner alcançar todos os projects, editar estratégia, apagar flag, escrever no Content Hub, cadastrar admin e outro owner, e apagar conta.
-- Separar backoffice e SDK. O SDK continua só leitura.
+- Separar backoffice e SDK. O SDK lê flag e Content Hub, e grava só métrica.
 - Autenticar o SDK pelo segredo do project, guardado no ambiente.
 - Autenticar o backoffice pelo login, com papel e vínculo lidos no banco de usuários.
-- Trocar os tokens globais de feature flag por um segredo de leitura e um de escrita em cada project, os dois em variável de ambiente.
+- Trocar os tokens globais de feature flag por um segredo de SDK em cada project, em variável de ambiente. O SDK lê flag, lê Content Hub e grava métrica. A escrita de flag fica no login.
 - Deixar a leitura de máquina do Content Hub aceitar qualquer segredo de leitura de project, e a escrita do Content Hub só no login do owner.
 - Migrar `admin` para owner e `member` para writer nos projects que a conta já tinha. A subida desta versão regrava essas contas antes de atender pedido, e o comando de seed continua disponível para repetir.
 - Mostrar no painel só as ações que o papel da sessão permite naquele project.
@@ -55,7 +55,7 @@ O pedido desta entrega troca o par `admin`/`member` por quatro papéis: viewer, 
 - Papel por project. Escolhido. Ganha essa combinação. Exige gravar o papel junto de cada project da conta, e o painel deixa de ter um único papel por usuário.
 
 - Token de máquina global. Mantém SDK, Bruno e exemplos. Um token vazado lê ou escreve todos os projects. Sai nesta entrega para feature flag.
-- Segredo por project no ambiente, um de leitura e um de escrita. Escolhido. O SDK de um project não lê outro, e a automação de um project não escreve outro. Criar project ou trocar segredo exige redeploy. SDK, Bruno, exemplos e teste de carga precisam do segredo do project no mesmo corte, porque o token global de feature flag deixa de valer.
+- Segredo por project no ambiente, só para o SDK. Escolhido. O SDK de um project não lê outro. Criar project ou trocar segredo exige redeploy. SDK, exemplos e teste de carga precisam do segredo do project no mesmo corte, porque o token global de feature flag deixa de valer. A escrita de flag fica no login do backoffice.
 - Segredo por project no banco, com hash. O painel emitiria sem redeploy. Foi recusado: o segredo fica no ambiente.
 
 - Manter o token global junto do segredo por project. Evita quebrar cliente no mesmo dia. Foi recusado: nesta entrega só o segredo do project autentica a máquina de feature flag.
@@ -88,8 +88,8 @@ Em 2026-12-31, IsaacDSC escolheu papel por project, escrita de flag separada por
 - Quem já é writer ou admin em algum project, e o owner, pode criar a primeira flag de um project novo. Quem cria vira admin desse project. Viewer e conta sem vínculo não abrem project.
 - O sistema recusa remover ou rebaixar o último owner.
 - O primeiro boot continua criando o owner pela variável de usuários iniciais. Essa conta troca a senha no primeiro acesso.
-- Cada project tem um segredo de leitura do SDK e um segredo de escrita da automação, os dois em variável de ambiente.
-- O segredo de escrita lê e escreve as flags daquele project. O segredo de leitura só lê.
+- Cada project tem um segredo de SDK em variável de ambiente.
+- Esse segredo lê as flags daquele project, consulta o status das métricas e grava o lote de leituras. Ele não cria, altera nem apaga flag.
 - Os tokens globais de feature flag deixam de valer nesta entrega.
 - O SDK continua só leitura, separado do backoffice.
 - Conta `admin` vira owner. Conta `member` vira writer em cada project que já tinha. Ninguém vira viewer na migração. Conta antiga sem papel segue o mesmo destino do admin e vira owner.
@@ -126,25 +126,23 @@ flowchart TD
 sequenceDiagram
     participant SDK
     participant API
-    participant Auto as Automacao
-    SDK->>API: lê flags do project com o segredo de leitura
+    SDK->>API: lê flags do project com o segredo do SDK
     API-->>SDK: flags daquele project
     SDK->>API: lê flags de outro project com o mesmo segredo
     API-->>SDK: recusa
-    Auto->>API: altera flag com o segredo de escrita do project
-    API-->>Auto: grava
-    Auto->>API: altera Content Hub com segredo de máquina
-    API-->>Auto: recusa
+    SDK->>API: grava métrica com o segredo do project
+    API-->>SDK: aceita
+    SDK->>API: altera flag com o segredo do SDK
+    API-->>SDK: recusa
 ```
 
 ```mermaid
 flowchart LR
-    env[Ambiente] --> leitura[Segredo de leitura do project]
-    env --> escrita[Segredo de escrita do project]
-    leitura --> flags[Leitura de feature flag e métrica]
-    leitura --> hub[Leitura de máquina do Content Hub]
-    escrita --> escritaFlag[Leitura e escrita de feature flag]
+    env[Ambiente] --> sdkSecret[Segredo de SDK do project]
+    sdkSecret --> flags[Leitura de feature flag e escrita de métrica]
+    sdkSecret --> hub[Leitura de máquina do Content Hub]
     banco[Banco de usuários] --> painel[Login do backoffice]
+    painel --> escritaFlag[Escrita de feature flag]
 ```
 
 Contrato que o diagrama não mostra:
@@ -159,10 +157,10 @@ Contrato que o diagrama não mostra:
 - A primeira flag de um project novo pode ser criada por quem já é writer ou admin em algum project, e pelo owner. Essa pessoa passa a ser admin do project novo.
 - Na migração, cada project da lista do `member` vira um vínculo de writer. O `admin` e a conta antiga sem papel viram owner. A subida faz essa troca antes de atender pedido, quando ainda existe conta no formato antigo. O comando de seed faz a mesma troca.
 - O boot inicial cria o owner e exige a troca de senha no primeiro acesso.
-- O ambiente guarda, para cada project, um segredo de leitura e um de escrita. O nome e o formato exatos ficam para a spec.
+- O ambiente guarda, para cada project, um segredo de SDK. O nome e o formato exatos ficam para a spec.
 - O SDK autentica no middleware próprio, com o segredo do project lido do ambiente. Esse caminho não consulta o banco de usuários.
 - O backoffice autentica no middleware próprio, com a sessão de login. Papel e projects vêm do banco de usuários.
-- A máquina de um feature flag autentica com o segredo daquele project. O segredo de leitura só lê flag e métrica. O segredo de escrita lê e escreve aquele project. O token global não autentica feature flag.
+- A máquina de um feature flag autentica com o segredo daquele project. Esse segredo lê flag, consulta o status das métricas e grava o lote de leituras. Ele não escreve flag. O token global não autentica feature flag.
 - A máquina lê o Content Hub com qualquer segredo de leitura de project. A máquina não escreve Content Hub.
 - Gestão de usuário continua só por login. Segredo de máquina não cria conta nem troca papel.
 - O painel esconde criar, editar estratégia, apagar e gerenciar usuário quando o papel daquele project não permite. A API recusa do mesmo jeito se a tela for contornada.
@@ -171,7 +169,7 @@ Contrato que o diagrama não mostra:
 
 - Aprovação de mudança em produção fica para depois. O risco aceito é uma escrita válida entrar sem segunda pessoa. Isso continua visível na issue 20.
 - Segredo por project em variável de ambiente. Criar project novo, ou trocar o segredo, exige redeploy. Até o redeploy, a máquina daquele project não autentica. O painel não emite esse segredo. O acompanhamento é o redeploy fazer parte do nascimento do project, e o teste de máquina falhar enquanto o segredo não estiver no ambiente.
-- O corte dos tokens globais de feature flag quebra SDK, Bruno, exemplos e teste de carga que ainda mandarem o token antigo. A entrega atualiza esses clientes junto. O teste de autenticação cobre a recusa do token global na leitura e na escrita de feature flag.
+- O corte dos tokens globais de feature flag quebra SDK, Bruno, exemplos e teste de carga que ainda mandarem o token antigo. A entrega atualiza esses clientes junto. O teste de autenticação cobre a recusa do token global na leitura de feature flag e a recusa do segredo do SDK na escrita de flag.
 - O SDK do Content Hub deixa o token global e passa a usar um segredo de leitura de project. Cliente que ainda mandar o token antigo deixa de ler o Content Hub. A entrega atualiza esse cliente junto.
 - Um segredo de leitura de project também lê o Content Hub inteiro. O acompanhamento é o mesmo teste de auth do SDK: o segredo de um project não lê flag de outro, e a escrita de máquina do Content Hub continua recusada.
 - Se a regravação da subida falhar, o servidor não sobe. O risco aceito é a conta antiga ficar no formato novo e o rollback exigir devolver `role` e `projects`. O acompanhamento é o teste da subida com conta antiga e o teste do comando de seed.

@@ -7,7 +7,6 @@ Funcionalidade: Granularidade de permissões de usuários
 
   Contexto:
     Dado que o servidor sobe com PROJECT_SDK_SECRETS {"checkout":"sdk-checkout","billing":"sdk-billing"}
-    E PROJECT_WRITE_SECRETS {"checkout":"write-checkout","billing":"write-billing"}
     E existe o owner ana@example.com com a senha já trocada
     E existe o project checkout com a flag checkout_v2 ativa, versão 1, sem estratégia
 
@@ -193,15 +192,15 @@ Funcionalidade: Granularidade de permissões de usuários
     Então a resposta é 401
 
   @013-24
-  Cenário: Segredo de escrita altera flag do project
-    Quando o cliente altera checkout_v2 para inativa com Authorization write-checkout, id e versão 1
-    Então a resposta é 200
-    E checkout_v2 fica inativa e versão 2
+  Cenário: Segredo do SDK não altera flag do project
+    Quando o cliente altera checkout_v2 para inativa com Authorization sdk-checkout, id e versão 1
+    Então a resposta é 401
+    E checkout_v2 permanece ativa e versão 1
 
   @013-25
-  Cenário: Segredo de escrita não altera outro project
+  Cenário: Segredo do SDK não altera flag de outro project
     Dado que existe o project billing com a flag billing_v1 ativa, versão 1
-    Quando o cliente altera billing_v1 para inativa com Authorization write-checkout, id e versão 1
+    Quando o cliente altera billing_v1 para inativa com Authorization sdk-checkout, id e versão 1
     Então a resposta é 401
     E billing_v1 permanece ativa e versão 1
 
@@ -214,7 +213,7 @@ Funcionalidade: Granularidade de permissões de usuários
 
   @013-27
   Cenário: Segredo de máquina não escreve Content Hub
-    Quando o cliente grava o conteúdo banner com Authorization write-checkout
+    Quando o cliente grava o conteúdo banner com Authorization sdk-checkout
     Então a resposta é 401
     E banner não é gravado
 
@@ -233,9 +232,8 @@ Funcionalidade: Granularidade de permissões de usuários
     E banner não é gravado
 
   @013-30
-  Cenário: Servidor sobe com os dois JSON vazios
+  Cenário: Servidor sobe com PROJECT_SDK_SECRETS vazio
     Dado que PROJECT_SDK_SECRETS é {}
-    E PROJECT_WRITE_SECRETS é {}
     Quando o servidor sobe
     Então a porta passa a atender
     E GET /ping responde 200
@@ -243,7 +241,6 @@ Funcionalidade: Granularidade de permissões de usuários
   @013-31
   Cenário: Servidor não sobe sem PROJECT_SDK_SECRETS
     Dado que PROJECT_SDK_SECRETS não está definida
-    E PROJECT_WRITE_SECRETS é {}
     Quando o servidor tenta subir
     Então o processo encerra
     E a porta não passa a atender
@@ -251,7 +248,6 @@ Funcionalidade: Granularidade de permissões de usuários
   @013-32
   Cenário: Servidor não sobe com JSON inválido
     Dado que PROJECT_SDK_SECRETS é checkout:sdk-checkout
-    E PROJECT_WRITE_SECRETS é {}
     Quando o servidor tenta subir
     Então o processo encerra
     E a porta não passa a atender
@@ -330,3 +326,13 @@ Funcionalidade: Granularidade de permissões de usuários
     E as métricas de leitura estão ligadas
     Quando iris@example.com consulta GET /featureflag/checkout/metrics/checkout_v2
     Então a resposta é 200
+
+  @013-43
+  Cenário: Segredo do SDK consulta e envia métrica do project
+    Dado que as métricas de leitura estão ligadas
+    Quando o cliente consulta GET /featureflag/checkout/metrics/status com Authorization sdk-checkout
+    Então a resposta é 200
+    Quando o cliente envia POST /featureflag/checkout/metrics com Authorization sdk-checkout
+    Então a resposta é 202
+    Quando o cliente consulta GET /featureflag/checkout/metrics/checkout_v2 com Authorization sdk-checkout
+    Então a resposta é 401

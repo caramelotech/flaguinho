@@ -5,8 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
+	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -15,10 +18,9 @@ import (
 )
 
 const (
-	serverURL    = "http://localhost:3000"
-	project      = "loadtest"
-	serviceToken = "service"
-	sdkToken     = "sdk"
+	serverURL = "http://localhost:3000"
+	project   = "loadtest"
+	sdkToken  = "sdk-loadtest"
 
 	steadyFlag  = "steady"
 	toggledFlag = "toggled"
@@ -54,7 +56,83 @@ func main() {
 	log.Print("✅ Teste de carga concluído")
 }
 
+var sessionCookie string
+
+func envOr(key, fallback string) string {
+	if value := strings.TrimSpace(os.Getenv(key)); value != "" {
+		return value
+	}
+	return fallback
+}
+
+func login() error {
+	email := envOr("FLAGUINHO_EMAIL", "admin@example.com")
+	password := envOr("FLAGUINHO_PASSWORD", "admin")
+	body, err := json.Marshal(map[string]string{"email": email, "password": password})
+	if err != nil {
+		return err
+	}
+	client := &http.Client{Timeout: requestTimeout}
+	response, err := client.Post(serverURL+"/auth/login", "application/json", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusNoContent {
+		return fmt.Errorf("login status %s", response.Status)
+	}
+	for _, cookie := range response.Cookies() {
+		if cookie.Name == "ff_session" {
+			sessionCookie = cookie.Value
+		}
+	}
+	if sessionCookie == "" {
+		return fmt.Errorf("login sem cookie ff_session")
+	}
+
+	probe, err := http.NewRequest(http.MethodGet, serverURL+"/featureflag/projects", nil)
+	if err != nil {
+		return err
+	}
+	probe.Header.Set("Cookie", "ff_session="+sessionCookie)
+	probeResponse, err := client.Do(probe)
+	if err != nil {
+		return err
+	}
+	defer probeResponse.Body.Close()
+	if probeResponse.StatusCode == http.StatusOK {
+		return nil
+	}
+	detail, _ := io.ReadAll(probeResponse.Body)
+	if probeResponse.StatusCode != http.StatusForbidden || !strings.Contains(string(detail), "password change required") {
+		return fmt.Errorf("login status %s", probeResponse.Status)
+	}
+	next := envOr("FLAGUINHO_NEW_PASSWORD", "Admin@123")
+	change, err := json.Marshal(map[string]string{"current_password": password, "new_password": next})
+	if err != nil {
+		return err
+	}
+	changeRequest, err := http.NewRequest(http.MethodPatch, serverURL+"/me/password", bytes.NewReader(change))
+	if err != nil {
+		return err
+	}
+	changeRequest.Header.Set("Content-Type", "application/json")
+	changeRequest.Header.Set("Cookie", "ff_session="+sessionCookie)
+	changeResponse, err := client.Do(changeRequest)
+	if err != nil {
+		return err
+	}
+	defer changeResponse.Body.Close()
+	if changeResponse.StatusCode != http.StatusNoContent {
+		return fmt.Errorf("troca de senha status %s", changeResponse.Status)
+	}
+	return nil
+}
+
 func run() error {
+	if err := login(); err != nil {
+		return err
+	}
 	for _, flag := range []string{steadyFlag, toggledFlag} {
 		if err := saveFlag(flag, true); err != nil {
 			return fmt.Errorf("criar flag %s: %w", flag, err)
@@ -170,7 +248,7 @@ func saveFlag(name string, active bool) error {
 	if err != nil {
 		return err
 	}
-	getRequest.Header.Set("Authorization", serviceToken)
+	getRequest.Header.Set("Cookie", "ff_session="+sessionCookie)
 	getResponse, err := client.Do(getRequest)
 	if err != nil {
 		return err
@@ -204,7 +282,7 @@ func saveFlag(name string, active bool) error {
 	if err != nil {
 		return err
 	}
-	request.Header.Set("Authorization", serviceToken)
+	request.Header.Set("Cookie", "ff_session="+sessionCookie)
 
 	response, err := client.Do(request)
 	if err != nil {

@@ -62,9 +62,9 @@
         <div class="callout">
           <strong>Escopo por project.</strong> Rotas usam
           <code>/featureflag/{project}/...</code>. O project deve casar com
-          <code>^[a-z0-9][a-z0-9-]{0,63}$</code>. Nos exemplos, o token de serviço é
-          <code>service</code> e o do SDK é <code>sdk</code> (valores de
-          <code>SERVICE_CLIENT_AT</code> / <code>SDK_CLIENT_AT</code>).
+          <code>^[a-z0-9][a-z0-9-]{0,63}$</code>. Nos exemplos, o segredo de
+          <code>checkout</code> é <code>sdk-checkout</code>, o valor de
+          <code>PROJECT_SDK_SECRETS</code>. A escrita de flag usa o login.
         </div>
 
         <h2>Rotas</h2>
@@ -81,42 +81,42 @@
               <tr>
                 <td><code>PATCH /featureflag/{project}</code></td>
                 <td>Cria/atualiza uma flag. A atualização envia <code>id</code> e <code>version</code> no JSON</td>
-                <td>SERVICE_CLIENT ou login</td>
+                <td>login</td>
               </tr>
               <tr>
                 <td><code>GET /featureflag/{project}/all</code></td>
                 <td>Lista todas as flags do project (usada pelo SDK)</td>
-                <td>SDK_CLIENT, SERVICE_CLIENT ou login</td>
+                <td>segredo de <code>PROJECT_SDK_SECRETS</code> do project, ou login</td>
               </tr>
               <tr>
                 <td><code>GET /featureflag/{project}/{key}</code></td>
                 <td>Busca uma flag (<code>session_id</code> opcional)</td>
-                <td>SERVICE_CLIENT ou login</td>
+                <td>login</td>
               </tr>
               <tr>
                 <td><code>GET /featureflag/{project}/sdk/{key}</code></td>
                 <td>Leitura booleana (status avaliativo)</td>
-                <td>SDK_CLIENT</td>
+                <td>segredo de leitura do project</td>
               </tr>
               <tr>
                 <td><code>DELETE /featureflag/{project}/{key}</code></td>
                 <td>Remove uma flag. Envia <code>id</code> e <code>version</code> no JSON</td>
-                <td>SERVICE_CLIENT ou login</td>
+                <td>login de admin ou owner</td>
               </tr>
               <tr>
                 <td><code>GET /featureflag/{project}/metrics/status</code></td>
                 <td>Informa se as métricas de leitura estão ativas</td>
-                <td>SDK_CLIENT, SERVICE_CLIENT ou login</td>
+                <td>segredo de leitura do project ou login</td>
               </tr>
               <tr>
                 <td><code>POST /featureflag/{project}/metrics</code></td>
                 <td>Grava o lote de leituras de flag</td>
-                <td>SDK_CLIENT, SERVICE_CLIENT ou login</td>
+                <td>segredo de leitura do project ou login</td>
               </tr>
               <tr>
                 <td><code>GET /featureflag/{project}/metrics/{flag}</code></td>
                 <td>Histograma de leituras da flag (<code>from</code>, <code>to</code>, <code>step</code>)</td>
-                <td>SERVICE_CLIENT ou login</td>
+                <td>login</td>
               </tr>
             </tbody>
           </table>
@@ -124,10 +124,26 @@
 
         <h2>API HTTP (curl)</h2>
         <p>
-          Use estes exemplos para criar, ler e remover flags sem o SDK. Headers
-          <code>Authorization</code> levam o valor cru do token (sem prefixo
-          <code>Bearer</code>).
+          Use estes exemplos para criar, ler e remover flags sem o SDK.
+          A escrita e a leitura administrativa usam o cookie da sessão.
+          A leitura do SDK usa o header <code>Authorization</code> com o valor cru
+          (sem prefixo <code>Bearer</code>). No primeiro acesso, troque a senha
+          antes de gravar.
         </p>
+
+        <div class="http-example">
+          <h3>Entrar</h3>
+          <p>A sessão fica no cookie. No primeiro acesso, troque a senha antes de gravar.</p>
+          <div class="code">
+            <div class="code__bar"><span>Request</span></div>
+            <pre>curl -c /tmp/flaguinho.jar -X POST http://localhost:3000/auth/login \
+  -H <span class="tok-str">"Content-Type: application/json"</span> \
+  -d '{<span class="tok-key">"email"</span>:<span class="tok-str">"admin@example.com"</span>,<span class="tok-key">"password"</span>:<span class="tok-str">"admin"</span>}'
+curl -b /tmp/flaguinho.jar -X PATCH http://localhost:3000/me/password \
+  -H <span class="tok-str">"Content-Type: application/json"</span> \
+  -d '{<span class="tok-key">"current_password"</span>:<span class="tok-str">"admin"</span>,<span class="tok-key">"new_password"</span>:<span class="tok-str">"Admin@123"</span>}'</pre>
+          </div>
+        </div>
 
         <div class="http-example">
           <h3>Criar (circuit breaker)</h3>
@@ -136,7 +152,7 @@
             <div class="code__bar"><span>Request</span></div>
             <pre>curl -i -X PATCH http://localhost:3000/featureflag/checkout \
   -H <span class="tok-str">"Content-Type: application/json"</span> \
-  -H <span class="tok-str">"Authorization: service"</span> \
+  -b /tmp/flaguinho.jar \
   -d '{
     <span class="tok-key">"flag_name"</span>: <span class="tok-str">"checkout_v2"</span>,
     <span class="tok-key">"active"</span>: <span class="tok-key">true</span>
@@ -168,7 +184,7 @@
             <div class="code__bar"><span>Request</span></div>
             <pre>curl -i -X PATCH http://localhost:3000/featureflag/checkout \
   -H <span class="tok-str">"Content-Type: application/json"</span> \
-  -H <span class="tok-str">"Authorization: service"</span> \
+  -b /tmp/flaguinho.jar \
   -d '{
     <span class="tok-key">"flag_name"</span>: <span class="tok-str">"rollout_50"</span>,
     <span class="tok-key">"active"</span>: <span class="tok-key">true</span>,
@@ -194,7 +210,7 @@
             <div class="code__bar"><span>Request</span></div>
             <pre>curl -i -X PATCH http://localhost:3000/featureflag/checkout \
   -H <span class="tok-str">"Content-Type: application/json"</span> \
-  -H <span class="tok-str">"Authorization: service"</span> \
+  -b /tmp/flaguinho.jar \
   -d '{
     <span class="tok-key">"flag_name"</span>: <span class="tok-str">"beta_users"</span>,
     <span class="tok-key">"active"</span>: <span class="tok-key">true</span>,
@@ -226,7 +242,7 @@
             <div class="code__bar"><span>Request</span></div>
             <pre>curl -i -X PATCH http://localhost:3000/featureflag/checkout \
   -H <span class="tok-str">"Content-Type: application/json"</span> \
-  -H <span class="tok-str">"Authorization: service"</span> \
+  -b /tmp/flaguinho.jar \
   -d '{
     <span class="tok-key">"flag_name"</span>: <span class="tok-str">"rollout_50"</span>,
     <span class="tok-key">"active"</span>: <span class="tok-key">false</span>,
@@ -270,7 +286,7 @@
             <div class="code__bar"><span>Request</span></div>
             <pre>curl -i -X PATCH <span class="tok-str">"http://localhost:3000/featureflag/checkout?force=true"</span> \
   -H <span class="tok-str">"Content-Type: application/json"</span> \
-  -H <span class="tok-str">"Authorization: service"</span> \
+  -b /tmp/flaguinho.jar \
   -d '{
     <span class="tok-key">"flag_name"</span>: <span class="tok-str">"rollout_50"</span>,
     <span class="tok-key">"active"</span>: <span class="tok-key">false</span>
@@ -297,7 +313,7 @@
             <div class="code__bar"><span>Request</span></div>
             <pre>curl -s http://localhost:3000/featureflag/checkout/checkout_v2 \
   -H <span class="tok-str">"Accept: application/json"</span> \
-  -H <span class="tok-str">"Authorization: service"</span></pre>
+  -b /tmp/flaguinho.jar</pre>
           </div>
           <div class="code">
             <div class="code__bar"><span>Response 200</span></div>
@@ -317,7 +333,7 @@
             <div class="code__bar"><span>Request</span></div>
             <pre>curl -s http://localhost:3000/featureflag/checkout/beta_users \
   -H <span class="tok-str">"Accept: application/json"</span> \
-  -H <span class="tok-str">"Authorization: service"</span> \
+  -b /tmp/flaguinho.jar \
   -H <span class="tok-str">"session_id: 34eec623-c9f2-494e-bf66-57a85139fd69"</span></pre>
           </div>
           <div class="code">
@@ -342,7 +358,7 @@
             <div class="code__bar"><span>Request</span></div>
             <pre>curl -s http://localhost:3000/featureflag/checkout/sdk/rollout_50 \
   -H <span class="tok-str">"Accept: application/json"</span> \
-  -H <span class="tok-str">"Authorization: sdk"</span></pre>
+  -H <span class="tok-str">"Authorization: sdk-checkout"</span></pre>
           </div>
           <div class="code">
             <div class="code__bar"><span>Response 200</span></div>
@@ -357,7 +373,7 @@
             <div class="code__bar"><span>Request</span></div>
             <pre>curl -s http://localhost:3000/featureflag/checkout/all \
   -H <span class="tok-str">"Accept: application/json"</span> \
-  -H <span class="tok-str">"Authorization: service"</span></pre>
+  -b /tmp/flaguinho.jar</pre>
           </div>
           <div class="code">
             <div class="code__bar"><span>Response 200</span></div>
@@ -401,7 +417,7 @@
             <div class="code__bar"><span>Request</span></div>
             <pre>curl -i -X DELETE http://localhost:3000/featureflag/checkout/beta_users \
   -H <span class="tok-str">"Content-Type: application/json"</span> \
-  -H <span class="tok-str">"Authorization: service"</span> \
+  -b /tmp/flaguinho.jar \
   -d '{
     <span class="tok-key">"id"</span>: <span class="tok-str">"c3d4e5f6-a7b8-9012-cdef-123456789012"</span>,
     <span class="tok-key">"version"</span>: 1
@@ -424,7 +440,7 @@
             <div class="code__bar"><span>Request</span></div>
             <pre>curl -s http://localhost:3000/featureflag/checkout/metrics/status \
   -H <span class="tok-str">"Accept: application/json"</span> \
-  -H <span class="tok-str">"Authorization: sdk"</span></pre>
+  -H <span class="tok-str">"Authorization: sdk-checkout"</span></pre>
           </div>
           <div class="code">
             <div class="code__bar"><span>Response 200</span></div>
@@ -450,7 +466,7 @@
             <div class="code__bar"><span>Request</span></div>
             <pre>curl -i -X POST http://localhost:3000/featureflag/checkout/metrics \
   -H <span class="tok-str">"Content-Type: application/json"</span> \
-  -H <span class="tok-str">"Authorization: sdk"</span> \
+  -H <span class="tok-str">"Authorization: sdk-checkout"</span> \
   -d '{
     <span class="tok-key">"events"</span>: [
       {
@@ -477,8 +493,7 @@
             A resposta não inclui <code>sessionId</code>.
           </p>
           <p>
-            Auth: token de serviço ou login com acesso ao project. O token do SDK
-            recebe <code>401</code>. Sem <code>from</code> e <code>to</code>, a janela
+            Auth: login com leitura. O segredo do SDK recebe <code>401</code>. Sem <code>from</code> e <code>to</code>, a janela
             cobre as últimas 24 horas. Os dois juntos precisam ser RFC 3339, com
             <code>from</code> anterior a <code>to</code> e intervalo máximo de 48 horas.
             <code>step</code> aceita <code>5m</code> ou <code>1h</code> (padrão
@@ -490,7 +505,7 @@
             <div class="code__bar"><span>Request</span></div>
             <pre>curl -s "http://localhost:3000/featureflag/checkout/metrics/checkout_v2?from=2026-12-22T00:00:00Z&amp;to=2026-12-23T00:00:00Z&amp;step=1h" \
   -H <span class="tok-str">"Accept: application/json"</span> \
-  -H <span class="tok-str">"Authorization: service"</span></pre>
+  -b /tmp/flaguinho.jar</pre>
           </div>
           <div class="code">
             <div class="code__bar"><span>Response 200</span></div>
@@ -540,7 +555,7 @@
         <div class="code">
           <div class="code__bar"><span>Go</span></div>
           <pre>ff := featureflag.NewFeatureFlagSDK(<span class="tok-str">"http://localhost:3000"</span>, <span class="tok-str">"checkout"</span>).
-  WithToken(<span class="tok-str">"sdk"</span>). <span class="tok-cm">// SDK_CLIENT_AT</span>
+  WithToken(<span class="tok-str">"sdk-checkout"</span>). <span class="tok-cm">// PROJECT_SDK_SECRETS de checkout</span>
   WithEventualConsistency(30 * time.Second)
 
 go func() {

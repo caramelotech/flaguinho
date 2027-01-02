@@ -8,7 +8,11 @@ info:
 http:
   method: POST
   url: "{{baseUrl}}/auth"
-  auth: inherit
+  auth:
+    type: apikey
+    key: Authorization
+    value: "{{sdkToken}}"
+    placement: header
 
 runtime:
   assertions:
@@ -29,11 +33,11 @@ settings:
 docs: |-
   # Create Client Token
 
-  Fluxo legado de automação: troca o token de serviço ou de SDK por um JWT no cookie `token`. Nenhuma rota atual da API lê esse cookie.
+  Fluxo legado de automação: troca um segredo de `PROJECT_SDK_SECRETS` por um JWT no cookie `token`. Nenhuma rota atual da API lê esse cookie.
 
   ## Autenticação
 
-  Header `Authorization` com o token de serviço (padrão) ou de SDK.
+  Header `Authorization` com um segredo de leitura de project.
 
   ## Respostas
 

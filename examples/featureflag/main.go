@@ -13,7 +13,7 @@ import (
 	"github.com/caramelotech/flaguinho/sdk/featureflag"
 )
 
-const sdkClientToken = "sdk"
+const sdkClientToken = "sdk-checkout"
 
 func main() {
 	flags := featureflag.NewFeatureFlagSDK("http://localhost:3000", "checkout").

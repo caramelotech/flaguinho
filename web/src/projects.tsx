@@ -1,4 +1,5 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
+
 import { describeError } from "./api";
 import { mergeProjects } from "./flags";
 import { useMe, useSession } from "./session";
@@ -21,7 +22,8 @@ export function useProjects(): ProjectsContextValue {
 /** A barra lateral e as páginas usam a mesma lista, então ela é buscada uma vez só. */
 export function ProjectsProvider({ children }: { children: ReactNode }) {
   const { call } = useSession();
-  const { projects: granted } = useMe();
+  const me = useMe();
+  const granted = useMemo(() => (me.owner ? null : me.grants.map((grant) => grant.project)), [me]);
   const [projects, setProjects] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -29,7 +31,7 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
     setError(null);
     try {
       const withFlags = await call<string[] | null>("GET", "/featureflag/projects");
-      // O member também vê o project liberado que ainda não tem flag.
+      // Quem tem grant também vê o project liberado que ainda não tem flag.
       setProjects(mergeProjects(withFlags, granted));
     } catch (failure) {
       setError(describeError(failure));

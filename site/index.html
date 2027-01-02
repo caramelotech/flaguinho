@@ -94,8 +94,8 @@
                 <div class="code__bar">
                   <span>shell</span>
                 </div>
-                <pre>curl -X PATCH http://localhost:3000/featureflag/checkout \
-  -H <span class="tok-str">"Authorization: service"</span> \
+                <pre>curl -b /tmp/flaguinho.jar -X PATCH http://localhost:3000/featureflag/checkout \
+  -H <span class="tok-str">"Content-Type: application/json"</span> \
   -d '{<span class="tok-key">"flag_name"</span>:<span class="tok-str">"checkout_v2"</span>,<span class="tok-key">"active"</span>:<span class="tok-key">true</span>}'</pre>
               </div>
             </li>
@@ -110,7 +110,7 @@
                 </div>
                 <pre>ff := featureflag.
   NewFeatureFlagSDK(<span class="tok-str">"http://localhost:3000"</span>, <span class="tok-str">"checkout"</span>).
-  WithToken(<span class="tok-str">"sdk"</span>).
+  WithToken(<span class="tok-str">"sdk-checkout"</span>).
   WithEventualConsistency(30 * time.Second)
 
 go ff.Listen(ctx)</pre>

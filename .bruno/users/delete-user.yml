@@ -31,7 +31,7 @@ docs: |-
 
   ## Autenticação
 
-  Cookie `ff_session` de um usuário `admin` com a senha inicial já trocada. O token de serviço **não** é aceito.
+  Cookie `ff_session` de um owner com a senha inicial já trocada. O segredo do SDK **não** é aceito.
 
   ## Parâmetros de caminho
 
@@ -45,8 +45,8 @@ docs: |-
   | ------ | ------ |
   | 204 | Removido (com `jsonfile`, também quando o usuário não existe) |
   | 401 | Sem sessão ou sessão inválida |
-  | 403 | Usuário não é admin, ou a troca de senha está pendente |
-  | 409 | É o último usuário ou o último admin |
+  | 403 | Quem chama não é owner, ou a troca de senha está pendente |
+  | 409 | `cannot remove the last remaining owner` |
   | 404 | Com MongoDB, usuário não existe |
 
   ## Efeitos colaterais

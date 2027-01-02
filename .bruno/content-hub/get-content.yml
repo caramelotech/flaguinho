@@ -8,7 +8,12 @@ info:
 http:
   method: GET
   url: "{{baseUrl}}/contenthub/{{contentKey}}"
-  auth: inherit
+  auth:
+    type: none
+  headers:
+    - name: Cookie
+      value: "ff_session={{sessionToken}}"
+      description: "Sessão gravada por auth/Login"
 
 runtime:
   assertions:
@@ -33,7 +38,7 @@ docs: |-
 
   ## Autenticação
 
-  Herdada: token de serviço. Também aceita o cookie `ff_session`, com a senha inicial já trocada.
+  Cookie `ff_session`, com a senha inicial já trocada. Segredo de máquina recebe 401.
 
   ## Parâmetros de caminho
 
@@ -52,7 +57,7 @@ docs: |-
   | Status | Quando |
   | ------ | ------ |
   | 200 | Conteúdo completo, com as strategies |
-  | 401 | Sem token de serviço nem sessão válida |
+  | 401 | Sem sessão válida |
   | 403 | Na sessão: troca de senha pendente |
   | 404 | Conteúdo não existe |
 

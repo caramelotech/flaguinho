@@ -18,19 +18,17 @@ import (
 func TestSpec013Boot(t *testing.T) {
 	t.Run("013-30 empty secret maps start", func(t *testing.T) {
 		addr, stop := startSpec013(t, t.TempDir(), map[string]string{
-			"PROJECT_SDK_SECRETS":   "{}",
-			"PROJECT_WRITE_SECRETS": "{}",
+			"PROJECT_SDK_SECRETS": "{}",
 		})
 		defer stop()
 		assertSpec013Ping(t, addr)
 	})
 	t.Run("013-31 missing PROJECT_SDK_SECRETS exits", func(t *testing.T) {
-		assertSpec013Exit(t, map[string]string{"PROJECT_WRITE_SECRETS": "{}"}, "PROJECT_SDK_SECRETS")
+		assertSpec013Exit(t, map[string]string{}, "PROJECT_SDK_SECRETS")
 	})
 	t.Run("013-32 invalid JSON exits", func(t *testing.T) {
 		assertSpec013Exit(t, map[string]string{
-			"PROJECT_SDK_SECRETS":   "checkout:sdk-checkout",
-			"PROJECT_WRITE_SECRETS": "{}",
+			"PROJECT_SDK_SECRETS": "checkout:sdk-checkout",
 		}, "PROJECT_SDK_SECRETS")
 	})
 }
@@ -43,8 +41,7 @@ func TestSpec013MigrationBoot(t *testing.T) {
 	})
 
 	addr, stop := startSpec013(t, dir, map[string]string{
-		"PROJECT_SDK_SECRETS":   "{}",
-		"PROJECT_WRITE_SECRETS": "{}",
+		"PROJECT_SDK_SECRETS": "{}",
 	})
 	defer stop()
 	assertSpec013Ping(t, addr)
@@ -97,8 +94,7 @@ func TestSpec013SeedCommand(t *testing.T) {
 		run := exec.Command(bin)
 		run.Dir = dir
 		run.Env = spec013Env("0", map[string]string{
-			"PROJECT_SDK_SECRETS":   "{}",
-			"PROJECT_WRITE_SECRETS": "{}",
+			"PROJECT_SDK_SECRETS": "{}",
 		})
 		if out, err := run.CombinedOutput(); err != nil {
 			t.Fatalf("013-34 seed: %v\n%s", err, out)

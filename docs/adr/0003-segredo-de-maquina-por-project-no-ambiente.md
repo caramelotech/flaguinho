@@ -6,7 +6,7 @@
 - **Spec:** [013](../specs/013-granularidade-de-permissoes-de-usuarios.md)
 - **Issue:** https://github.com/caramelotech/flaguinho/issues/20
 
-`SERVICE_CLIENT_AT` e `SDK_CLIENT_AT` autenticavam a máquina em qualquer project. A entrega separa o SDK do backoffice e prende o segredo ao project. Ficou decidido guardar `PROJECT_SDK_SECRETS` e `PROJECT_WRITE_SECRETS` em JSON no ambiente. O hash no banco permitiria emitir o segredo pelo painel, e foi recusado. Trocar o project ou o segredo passa a exigir redeploy.
+`SERVICE_CLIENT_AT` e `SDK_CLIENT_AT` autenticavam a máquina em qualquer project. A entrega separa o SDK do backoffice e prende o segredo ao project. Ficou decidido guardar só `PROJECT_SDK_SECRETS` em JSON no ambiente. Esse segredo lê flag, lê Content Hub e grava métrica. A escrita de flag fica no login. O hash no banco permitiria emitir o segredo pelo painel, e foi recusado. Trocar o project ou o segredo passa a exigir redeploy.
 
 ## Opções consideradas
 
@@ -18,4 +18,5 @@
 
 - Os tokens globais deixam de autenticar feature flag.
 - Qualquer segredo de `PROJECT_SDK_SECRETS` também lê o Content Hub.
-- SDK, Bruno, exemplos e o ambiente local precisam do segredo do project no mesmo corte.
+- O segredo do SDK não escreve flag. A escrita fica na sessão de login.
+- SDK, exemplos e o ambiente local precisam do segredo do project no mesmo corte.

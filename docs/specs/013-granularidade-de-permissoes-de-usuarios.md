@@ -1,6 +1,6 @@
 # 013 — Granularidade de permissões de usuários
 
-- **Status:** Pronta para implementar
+- **Status:** Implementada
 - **Autor:** IsaacDSC
 - **Data:** 2026-12-31
 - **RFC relacionada:** [RFC 003](../rfc/003-granularidade-de-permissoes-de-usuarios.md)
@@ -34,7 +34,7 @@ Restrições que o código já impõe: auth por rota, corpo de 1 MiB, `jsonfile`
 - Deixar o writer criar flag, inclusive com estratégia, e só ativar ou desativar depois.
 - Deixar admin do project e owner fazerem a escrita completa da flag.
 - Separar auth do SDK, pelo JSON do ambiente, da auth do backoffice, pelo login e pelo banco de usuários.
-- Aceitar `PROJECT_SDK_SECRETS` e `PROJECT_WRITE_SECRETS` como JSON obrigatório, admitindo `{}`.
+- Aceitar `PROJECT_SDK_SECRETS` como JSON obrigatório, admitindo `{}`.
 - Fazer qualquer segredo de `PROJECT_SDK_SECRETS` ler o Content Hub, e fechar a escrita de máquina do Content Hub.
 - Migrar contas antigas na subida do servidor, antes de atender pedido, e também com `go run ./cmd/flaguinho-seed` e `make seed`.
 - Ajustar painel, SDK, exemplos, Bruno, site e ambiente local a esse contrato.
@@ -50,7 +50,7 @@ Restrições que o código já impõe: auth por rota, corpo de 1 MiB, `jsonfile`
 
 ## 3. Solução
 
-A conta passa a ter `owner` e `grants`. O handler de flag passa a checar o papel daquele project, além do vínculo. O SDK autentica com o segredo do project. A escrita de máquina usa outro JSON, também por project. O backoffice continua no cookie de sessão. O seed regrava usuário antigo. O painel mostra a ação conforme o papel daquele project.
+A conta passa a ter `owner` e `grants`. O handler de flag passa a checar o papel daquele project, além do vínculo. O SDK autentica com o segredo do project e só lê flag, lê Content Hub e grava métrica. A escrita de flag fica no login. O backoffice continua no cookie de sessão. O seed regrava usuário antigo. O painel mostra a ação conforme o papel daquele project.
 
 ## 4. Fluxo
 
@@ -94,7 +94,6 @@ O header `Authorization` continua com o segredo cru, sem `Bearer`. Toda rota aba
 | Nome | Obrigatória | Valor | Se faltar ou for inválida |
 | --- | --- | --- | --- |
 | `PROJECT_SDK_SECRETS` | sim | JSON objeto `project` → segredo, por exemplo `{"checkout":"sdk-checkout"}`. `{}` é válido | o processo não sobe |
-| `PROJECT_WRITE_SECRETS` | sim | JSON objeto no mesmo formato. `{}` é válido | o processo não sobe |
 | `SDK_CLIENT_AT` | não | deixa de ser lido | — |
 | `SERVICE_CLIENT_AT` | não | deixa de ser lido | — |
 
@@ -148,13 +147,20 @@ Quem já é writer ou admin em algum project, e o owner, cria a primeira flag de
 
 | Rota | Segredo |
 | --- | --- |
-| `GET /featureflag/{project}/all` | `PROJECT_SDK_SECRETS[project]` ou `PROJECT_WRITE_SECRETS[project]` ou login com leitura |
+| `GET /featureflag/{project}/all` | `PROJECT_SDK_SECRETS[project]` ou login com leitura |
 | `GET /featureflag/{project}/sdk/{key}` | `PROJECT_SDK_SECRETS[project]` |
 | `GET /featureflag/{project}/metrics/status` e `POST /featureflag/{project}/metrics` | `PROJECT_SDK_SECRETS[project]` ou login com leitura |
-| `GET /featureflag/{project}/metrics/{flag}` | login com leitura ou `PROJECT_WRITE_SECRETS[project]` |
-| `GET /featureflag/{project}/{key}`, `PATCH /featureflag/{project}`, `DELETE /featureflag/{project}/{key}` | login com o papel da tabela acima, ou `PROJECT_WRITE_SECRETS[project]` |
+| `GET /featureflag/{project}/metrics/{flag}` | login com leitura |
+| `GET /featureflag/{project}/{key}`, `PATCH /featureflag/{project}`, `DELETE /featureflag/{project}/{key}`, `GET /featureflag/projects` | login com o papel da tabela acima |
 
-Segredo de outro project, token antigo `sdk` ou `service`, ou segredo de escrita numa rota só de SDK: `401`. O segredo de escrita faz a escrita completa da flag daquele project, inclusive estratégia e exclusão.
+Segredo de outro project ou token antigo `sdk` ou `service`: `401`. O segredo do SDK não cria, altera nem apaga flag. As rotas `/sdk/{key}` continuam para quem lê uma flag por HTTP; o SDK Go não as chama.
+
+O SDK Go chama hoje:
+
+- `GET /featureflag/{project}/all`
+- `GET /featureflag/{project}/metrics/status`
+- `POST /featureflag/{project}/metrics`
+- `GET /contenthubs`
 
 ### Content Hub
 
@@ -177,26 +183,26 @@ Na subida, depois de `SeedFirstAdmins` e antes de atender pedido, o servidor cha
 - `internal/user/user_handle.go`: as rotas de gestão deixam de usar só `RequireAdmin`. O handler aplica a tabela de quem pode. `GET /users` filtra a lista para o admin. `GET /me` devolve o formato novo.
 - `internal/user/user_service.go`: `Register`, `UpdateAccess`, `IsAdmin` e `HasProjectAccess` passam a usar `Owner` e `Grants`. Entram `RoleOnProject` e `MigrateLegacyUsers`. `Seed` grava owner. `SeedFirstAdmins` continua só quando não há usuário.
 - `internal/user/user_repository.go` e `internal/user/user_repository_mongodb.go`: persistem `owner` e `grants`. O seed regrava o documento sem `role` e sem `projects`. Sem índice novo.
-- `internal/env/env.go`: remove a obrigatoriedade de `SERVICE_CLIENT_AT` e `SDK_CLIENT_AT`. Lê os dois JSON. JSON inválido encerra o processo.
+- `internal/env/env.go`: remove a obrigatoriedade de `SERVICE_CLIENT_AT` e `SDK_CLIENT_AT`. Lê `PROJECT_SDK_SECRETS`. JSON inválido encerra o processo.
 - `internal/middlewares/middlewares.go`: a auth de máquina de feature flag compara o header com o segredo daquele project. A leitura do Content Hub aceita qualquer valor de `PROJECT_SDK_SECRETS`. Login continua no cookie.
 - `internal/featureflag/featureflag_handle.go`: depois do acesso ao project, a escrita confere o papel. A criação da primeira flag de project novo segue a regra da seção 5 e, se quem criou não for owner, grava o grant `admin`.
-- `internal/flagmetrics/handle.go`: status e ingestão aceitam o segredo de leitura daquele project. O histograma aceita login com leitura ou o segredo de escrita daquele project.
+- `internal/flagmetrics/handle.go`: status e ingestão aceitam o segredo de `PROJECT_SDK_SECRETS` daquele project. O histograma aceita só login com leitura.
 - `internal/contenthub/contenthub_handle.go`: escrita exige owner. Leitura de máquina usa qualquer segredo de `PROJECT_SDK_SECRETS`.
 - `cmd/flaguinho/main.go`: depois de `SeedFirstAdmins` e antes de `serve`, chama `MigrateLegacyUsers`. Erro nessa migração encerra o processo.
 - `cmd/flaguinho-seed/main.go`: comando novo. Chama `MigrateLegacyUsers` e termina. Não sobe HTTP.
-- `Makefile`: alvo `seed`. `make run` deixa de exportar `SERVICE_CLIENT_AT` e `SDK_CLIENT_AT` e passa a exigir os dois JSON.
+- `Makefile`: alvo `seed`. `make run` deixa de exportar `SERVICE_CLIENT_AT` e `SDK_CLIENT_AT` e passa a exigir `PROJECT_SDK_SECRETS`.
 - `sdk/featureflag/sdk.go` e `sdk/contenthub/sdk.go`: a assinatura de `WithToken` não muda. Os testes passam a usar o segredo do project.
 - `examples/featureflag/main.go` e `examples/contenthub/main.go`: o token do exemplo passa a ser o segredo configurado para aquele uso.
 - `web/src/session.tsx`, `web/src/pages/UsersPage.tsx`, `web/src/components/UserForm.tsx`, `web/src/pages/ProjectsPage.tsx`, `web/src/pages/NewProjectPage.tsx`, `web/src/pages/FlagsPage.tsx`, `web/src/pages/FlagPage.tsx` e `web/src/test/fakeApi.ts`: leem `owner` e `grants`. A tela de usuários edita grant por project. Criar project aparece para owner e para quem já é writer ou admin em algum project. Viewer não vê criar, editar estratégia nem apagar. Writer vê criar e o interruptor, e não vê estratégia nem apagar.
-- `.bruno/`: os pedidos de flag mandam o segredo do project. Os de Content Hub mandam um segredo de `PROJECT_SDK_SECRETS` na leitura. A escrita do Content Hub passa a ser login de owner. Os pedidos de usuário mandam `owner` e `grants`.
-- `.env_example`, `docker-compose.yml`, `.github/workflows/ci.yml`, `README.md`, `site/feature-flags.html`, `site/content-hub.html` e `AGENTS.md`: trocam os tokens globais pelos dois JSON e descrevem o seed.
+- `.bruno/`: as leituras de SDK mandam o segredo de `PROJECT_SDK_SECRETS`. A escrita de flag, o histograma e a escrita do Content Hub usam a sessão de login. Os pedidos de usuário mandam `owner` e `grants`.
+- `.env_example`, `docker-compose.yml`, `.github/workflows/ci.yml`, `README.md`, `site/feature-flags.html`, `site/content-hub.html` e `AGENTS.md`: trocam os tokens globais por `PROJECT_SDK_SECRETS` e descrevem o seed.
 
 Ordem na subida e no seed: ler todos os usuários, traduzir, gravar cada conta antiga. Na subida, só então abrir a porta. Conta já migrada fica como está.
 
 ## 7. Impactos
 
 - Breaking change de JSON de usuário: `role` e `projects` saem, entram `owner` e `grants`.
-- Breaking change de env: `SERVICE_CLIENT_AT` e `SDK_CLIENT_AT` deixam de autenticar. `PROJECT_SDK_SECRETS` e `PROJECT_WRITE_SECRETS` passam a ser obrigatórios.
+- Breaking change de env: `SERVICE_CLIENT_AT` e `SDK_CLIENT_AT` deixam de autenticar. `PROJECT_SDK_SECRETS` passa a ser obrigatório. Escrita de flag deixa de aceitar segredo de máquina.
 - Breaking change de permissão: member que escrevia estratégia e apagava flag vira writer e perde essas duas ações.
 - SDK, exemplos, Bruno e teste de carga precisam do segredo do project.
 - Login, cookie, limite de corpo e os dois repositórios continuam.
@@ -231,13 +237,13 @@ O comportamento está em [013-granularidade-de-permissoes-de-usuarios.feature](0
 | 013-21 | Segredo de leitura do project lê as flags dele |
 | 013-22 | Segredo de leitura de um project não lê outro |
 | 013-23 | Token global antigo não lê feature flag |
-| 013-24 | Segredo de escrita altera flag do project |
-| 013-25 | Segredo de escrita não altera outro project |
+| 013-24 | Segredo do SDK não altera flag do project |
+| 013-25 | Segredo do SDK não altera flag de outro project |
 | 013-26 | Qualquer segredo de leitura lê o Content Hub |
 | 013-27 | Segredo de máquina não escreve Content Hub |
 | 013-28 | Owner escreve Content Hub pelo login |
 | 013-29 | Admin não escreve Content Hub |
-| 013-30 | Servidor sobe com os dois JSON vazios |
+| 013-30 | Servidor sobe com PROJECT_SDK_SECRETS vazio |
 | 013-31 | Servidor não sobe sem PROJECT_SDK_SECRETS |
 | 013-32 | Servidor não sobe com JSON inválido |
 | 013-33 | Primeira subida transforma admin em owner e member em writer |
@@ -250,10 +256,11 @@ O comportamento está em [013-granularidade-de-permissoes-de-usuarios.feature](0
 | 013-40 | Painel de admin do project mostra usuários daquele project |
 | 013-41 | Grant com papel inválido responde 400 |
 | 013-42 | Viewer lê métrica do project dele |
+| 013-43 | Segredo do SDK consulta e envia métrica do project |
 
 ## 9. Rollout
 
-1. Publicar os dois JSON no ambiente, com o segredo de cada project que já existe.
+1. Publicar `PROJECT_SDK_SECRETS` no ambiente, com o segredo de cada project que já existe.
 2. Subir o servidor novo. A subida regrava conta `admin`, `member` ou sem papel antes de atender pedido.
 3. `make seed` fica disponível se for preciso repetir a migração.
 4. Atualizar SDK, exemplos e Bruno para o segredo do project.

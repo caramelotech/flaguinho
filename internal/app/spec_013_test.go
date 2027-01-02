@@ -323,9 +323,10 @@ func TestSpec013(t *testing.T) {
 		onEveryBackend(t, func(t *testing.T, a api) {
 			owner := spec013Ready(t, a)
 			id, version := spec013FlagVersion(t, a, owner, "checkout", "checkout_v2")
-			body := a.expect(http.StatusOK, token("write-checkout"), "PATCH", "/featureflag/checkout", `{"id":"`+id+`","flag_name":"checkout_v2","active":false,"version":`+version+`}`)
-			if !strings.Contains(body, `"active":false`) || !strings.Contains(body, `"version":2`) {
-				t.Fatalf("013-24 = %s", body)
+			a.expect(http.StatusUnauthorized, token("sdk-checkout"), "PATCH", "/featureflag/checkout", `{"id":"`+id+`","flag_name":"checkout_v2","active":false,"version":`+version+`}`)
+			listed := spec013FlagJSON(t, a, owner, "checkout", "checkout_v2")
+			if !strings.Contains(listed, `"active":true`) || !strings.Contains(listed, `"version":1`) {
+				t.Fatalf("013-24 checkout_v2 changed: %s", listed)
 			}
 		})
 	})
@@ -335,7 +336,7 @@ func TestSpec013(t *testing.T) {
 			owner := spec013Ready(t, a)
 			spec013Flag(t, a, owner, "billing", "billing_v1", true, 0)
 			id, version := spec013FlagVersion(t, a, owner, "billing", "billing_v1")
-			a.expect(http.StatusUnauthorized, token("write-checkout"), "PATCH", "/featureflag/billing", `{"id":"`+id+`","flag_name":"billing_v1","active":false,"version":`+version+`}`)
+			a.expect(http.StatusUnauthorized, token("sdk-checkout"), "PATCH", "/featureflag/billing", `{"id":"`+id+`","flag_name":"billing_v1","active":false,"version":`+version+`}`)
 			listed := spec013FlagJSON(t, a, owner, "billing", "billing_v1")
 			if !strings.Contains(listed, `"active":true`) || !strings.Contains(listed, `"version":1`) {
 				t.Fatalf("013-25 billing_v1 changed: %s", listed)
@@ -357,7 +358,7 @@ func TestSpec013(t *testing.T) {
 	t.Run("013-27", func(t *testing.T) {
 		onEveryBackend(t, func(t *testing.T, a api) {
 			owner := spec013Ready(t, a)
-			a.expect(http.StatusUnauthorized, token("write-checkout"), "PATCH", "/contenthub", spec013Content("banner"))
+			a.expect(http.StatusUnauthorized, token("sdk-checkout"), "PATCH", "/contenthub", spec013Content("banner"))
 			response, body := a.call(owner, "GET", "/contenthub/banner", "")
 			if response.StatusCode == http.StatusOK && strings.Contains(body, "banner") {
 				t.Fatalf("013-27 banner was saved: %s", body)
@@ -409,7 +410,10 @@ func TestSpec013(t *testing.T) {
 		}
 		repositories := NewRepositoryContainer()
 		repositories.MetricsStore = spec013Metrics{}
-		env.Override(env.Environment{SecretKey: "secret", ServiceClientAT: serviceToken, SDKClientAT: sdkToken})
+		env.Override(env.Environment{
+			SecretKey:         "secret",
+			ProjectSDKSecrets: map[string]string{"checkout": "sdk-checkout"},
+		})
 		services := NewServiceContainer(repositories)
 		hash, err := bcrypt.GenerateFromPassword([]byte(tempPassword), bcrypt.MinCost)
 		if err != nil {
@@ -420,10 +424,40 @@ func TestSpec013(t *testing.T) {
 		}
 		server := httptest.NewServer(NewRouter(services, repositories.Ready))
 		t.Cleanup(server.Close)
-		a := api{t, server}
+		a := api{t, server, &adminSession{}}
 		owner := spec013Ready(t, a)
 		spec013User(t, a, owner, "iris@example.com", `{"project":"checkout","role":"viewer"}`)
 		a.expect(http.StatusOK, a.loginReplacingTempPassword("iris@example.com"), "GET", "/featureflag/checkout/metrics/checkout_v2", "")
+	})
+
+	t.Run("013-43", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+		if err := env.PrepareDataFiles(env.FilesPaths); err != nil {
+			t.Fatal(err)
+		}
+		repositories := NewRepositoryContainer()
+		repositories.MetricsStore = spec013Metrics{}
+		env.Override(env.Environment{
+			SecretKey:         "secret",
+			ProjectSDKSecrets: map[string]string{"checkout": "sdk-checkout"},
+		})
+		services := NewServiceContainer(repositories)
+		hash, err := bcrypt.GenerateFromPassword([]byte(tempPassword), bcrypt.MinCost)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := services.UserService.SeedFirstAdmins(t.Context(), map[string]string{adminEmail: string(hash)}); err != nil {
+			t.Fatal(err)
+		}
+		server := httptest.NewServer(NewRouter(services, repositories.Ready))
+		t.Cleanup(server.Close)
+		a := api{t, server, &adminSession{}}
+		spec013Ready(t, a)
+		sdk := token("sdk-checkout")
+		a.expect(http.StatusOK, sdk, "GET", "/featureflag/checkout/metrics/status", "")
+		event := `{"events":[{"eventId":"550e8400-e29b-41d4-a716-446655440000","flagName":"checkout_v2","type":"read","eventAt":"` + time.Now().UTC().Format("2006-01-02T15:04:05.000Z") + `","value":true}]}`
+		a.expect(http.StatusAccepted, sdk, "POST", "/featureflag/checkout/metrics", event)
+		a.expect(http.StatusUnauthorized, sdk, "GET", "/featureflag/checkout/metrics/checkout_v2", "")
 	})
 }
 

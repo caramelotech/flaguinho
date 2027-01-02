@@ -20,7 +20,12 @@ http:
           ]
         }
       }
-  auth: inherit
+  auth:
+    type: none
+  headers:
+    - name: Cookie
+      value: "ff_session={{sessionToken}}"
+      description: "Sessão gravada por auth/Login"
 
 runtime:
   assertions:
@@ -33,13 +38,13 @@ runtime:
         const project = bru.interpolate("{{project}}");
         const flagName = bru.interpolate("{{flagName}}_session");
         const baseUrl = bru.interpolate("{{baseUrl}}");
-        const token = bru.interpolate("{{serviceToken}}");
+        const session = bru.interpolate("{{sessionToken}}");
         let current;
         await bru.sendRequest(
           {
             method: "GET",
             url: `${baseUrl}/featureflag/${project}/${flagName}`,
-            headers: { Authorization: token },
+            headers: { Cookie: `ff_session=${session}` },
           },
           (error, response) => {
             if (error && error.status !== 404) throw error;
@@ -66,7 +71,7 @@ docs: |-
 
   ## Autenticação
 
-  Herdada: token de serviço. Também aceita o cookie `ff_session`; nesse caso, `member` precisa ter acesso ao project e a senha inicial já trocada.
+  Cookie `ff_session`, com a senha inicial já trocada. O segredo do SDK recebe 401.
 
   ## Parâmetros de caminho
 
@@ -101,7 +106,7 @@ docs: |-
   | ------ | ------ |
   | 200 | Criada ou atualizada; o body traz o registro salvo, inclusive `version` |
   | 400 | JSON inválido, `project` inválido, `flag_name` vazio ou `percent` fora de 0 a 100 |
-  | 401 | Sem token de serviço nem sessão válida |
+  | 401 | Sem sessão válida |
   | 403 | Na sessão: sem acesso ao project ou troca de senha pendente |
   | 404 | Atualização de flag que já foi apagada |
   | 409 | Atualização sem `id` ou `version` no JSON, com `version` velha, ou com `id` de uma flag apagada e recriada; o body traz o registro atual |
