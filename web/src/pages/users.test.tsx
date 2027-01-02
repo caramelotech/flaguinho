@@ -14,10 +14,10 @@ describe("usuários", () => {
     await user.click(screen.getByRole("link", { name: "Usuários" }));
     expect(currentPath()).toBe("/dashboard/users");
     const admin = await screen.findByRole("row", { name: /admin@example.com/ });
-    expect(admin.textContent).toContain("admin");
+    expect(admin.textContent).toContain("owner");
     expect(admin.textContent).toContain("Todos");
     const member = screen.getByRole("row", { name: /member@example.com/ });
-    expect(member.textContent).toContain("member");
+    expect(member.textContent).toContain("writer");
     expect(member.textContent).toContain("checkout");
   });
 
@@ -28,9 +28,9 @@ describe("usuários", () => {
     await user.type(screen.getByLabelText("Senha temporária"), "temporary");
     await user.click(screen.getByRole("checkbox", { name: "checkout" }));
     await user.click(screen.getByRole("button", { name: "Criar usuário" }));
-    const sent = api.callsTo("POST", "/users").at(-1)?.body as { role: string; projects: string[] };
-    expect(sent.role).toBe("member");
-    expect(sent.projects).toEqual(["checkout"]);
+    const sent = api.callsTo("POST", "/users").at(-1)?.body as { owner: boolean; grants: { project: string; role: string }[] };
+    expect(sent.owner).toBe(false);
+    expect(sent.grants).toEqual([{ project: "checkout", role: "writer" }]);
     const row = await screen.findByRole("row", { name: /bia@example.com/ });
     expect(row.textContent).toContain("Troca de senha pendente");
   });
@@ -47,14 +47,17 @@ describe("usuários", () => {
 
   it("009-47 Editar o acesso preserva project sem flag", async () => {
     const member = api.users.find((item) => item.email === "member@example.com")!;
-    member.projects = ["checkout", "payments"];
+    member.grants = [
+      { project: "checkout", role: "writer" },
+      { project: "payments", role: "writer" },
+    ];
     const { user } = await loginAs("admin@example.com", "/dashboard/users");
     await user.click(await screen.findByRole("button", { name: "Editar member@example.com" }));
     await user.click(screen.getByRole("checkbox", { name: "billing" }));
     await user.click(screen.getByRole("button", { name: "Salvar" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    const sent = api.callsTo("PATCH", userPath("member@example.com")).at(-1)?.body as { projects: string[] };
-    expect(sent.projects).toEqual(["billing", "checkout", "payments"]);
+    const sent = api.callsTo("PATCH", userPath("member@example.com")).at(-1)?.body as { grants: { project: string }[] };
+    expect(sent.grants.map((grant) => grant.project).sort()).toEqual(["billing", "checkout", "payments"]);
   });
 
   it("009-48 Admin exige a troca de senha de um usuário", async () => {
@@ -73,19 +76,19 @@ describe("usuários", () => {
   });
 
   it("009-50 O último administrador não pode ser removido", async () => {
-    api.users = api.users.filter((item) => item.role === "admin");
+    api.users = api.users.filter((item) => item.owner);
     const { user } = await loginAs("admin@example.com", "/dashboard/users");
     await user.click(await screen.findByRole("button", { name: "Remover admin@example.com" }));
     await user.click(screen.getByRole("button", { name: "Remover" }));
-    expect(await screen.findByText("O último administrador não pode ser removido nem virar member.")).toBeTruthy();
+    expect(await screen.findByText("O último owner não pode ser removido nem perder o papel de owner.")).toBeTruthy();
     expect(api.callsTo("DELETE", userPath("admin@example.com")).at(-1)?.status).toBe(409);
 
     await user.click(screen.getByRole("button", { name: "Editar admin@example.com" }));
-    await user.selectOptions(screen.getByLabelText("Papel"), "member");
+    await user.click(screen.getByRole("checkbox", { name: "Owner" }));
     await user.click(screen.getByRole("button", { name: "Salvar" }));
     expect(await screen.findByRole("alert")).toHaveProperty(
       "textContent",
-      "O último administrador não pode ser removido nem virar member.",
+      "O último owner não pode ser removido nem perder o papel de owner.",
     );
     expect(api.callsTo("PATCH", userPath("admin@example.com")).at(-1)?.status).toBe(409);
   });

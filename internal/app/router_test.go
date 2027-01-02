@@ -20,17 +20,22 @@ import (
 )
 
 const (
-	serviceToken = "service"
-	sdkToken     = "sdk"
+	sdkToken     = "sdk-checkout"
 	adminEmail   = "admin@example.com"
 	memberEmail  = "member@example.com"
 	tempPassword = "temporary"
 	newPassword  = "Str0ng!pass"
 )
 
+type adminSession struct {
+	once sync.Once
+	cred credential
+}
+
 type api struct {
-	t      *testing.T
-	server *httptest.Server
+	t            *testing.T
+	server       *httptest.Server
+	adminSession *adminSession
 }
 
 func onEveryBackend(t *testing.T, test func(*testing.T, api)) {
@@ -49,7 +54,10 @@ func onEveryBackend(t *testing.T, test func(*testing.T, api)) {
 
 func newAPI(t *testing.T, repositories RepositoryContainer) api {
 	t.Helper()
-	env.Override(env.Environment{SecretKey: "secret", ServiceClientAT: serviceToken, SDKClientAT: sdkToken})
+	env.Override(env.Environment{
+		SecretKey:         "secret",
+		ProjectSDKSecrets: map[string]string{"checkout": sdkToken},
+	})
 
 	services := NewServiceContainer(repositories)
 	hash, err := bcrypt.GenerateFromPassword([]byte(tempPassword), bcrypt.MinCost)
@@ -64,7 +72,19 @@ func newAPI(t *testing.T, repositories RepositoryContainer) api {
 
 	server := httptest.NewServer(NewRouter(services, repositories.Ready))
 	t.Cleanup(server.Close)
-	return api{t, server}
+	return api{t, server, &adminSession{}}
+}
+
+// admin entra como o owner semeado e troca a senha temporária uma vez por servidor.
+func (a api) admin() credential {
+	a.t.Helper()
+	if a.adminSession == nil {
+		a.t.Fatal("admin session cache missing")
+	}
+	a.adminSession.once.Do(func() {
+		a.adminSession.cred = a.loginReplacingTempPassword(adminEmail)
+	})
+	return a.adminSession.cred
 }
 
 type credential func(*http.Request)
@@ -129,7 +149,7 @@ func (a api) loginReplacingTempPassword(email string) credential {
 func TestRouter_FeatureFlagLifecycle(t *testing.T) { onEveryBackend(t, testFeatureFlagLifecycle) }
 
 func testFeatureFlagLifecycle(t *testing.T, a api) {
-	service, sdk := token(serviceToken), token(sdkToken)
+	service, sdk := a.admin(), token(sdkToken)
 	const flag = `{"flag_name":"checkout_v2","active":true}`
 
 	a.expect(http.StatusUnauthorized, anonymous, "PATCH", "/featureflag/checkout", flag)
@@ -160,8 +180,8 @@ func testUserAccess(t *testing.T, a api) {
 	a.expect(http.StatusForbidden, a.login(adminEmail, tempPassword), "GET", "/users", "")
 	admin := a.loginReplacingTempPassword(adminEmail)
 
-	a.expect(http.StatusBadRequest, admin, "POST", "/users", `{"email":"x@example.com","password":"x","role":"owner"}`)
-	a.expect(http.StatusCreated, admin, "POST", "/users", `{"email":"`+memberEmail+`","password":"`+tempPassword+`","projects":["checkout"]}`)
+	a.expect(http.StatusBadRequest, admin, "POST", "/users", `{"email":"x@example.com","password":"x","owner":false,"grants":[{"project":"checkout","role":"reader"}]}`)
+	a.expect(http.StatusCreated, admin, "POST", "/users", `{"email":"`+memberEmail+`","password":"`+tempPassword+`","owner":false,"grants":[{"project":"checkout","role":"writer"}]}`)
 	member := a.loginReplacingTempPassword(memberEmail)
 
 	a.expect(http.StatusOK, member, "GET", "/featureflag/checkout/all", "")
@@ -171,12 +191,12 @@ func testUserAccess(t *testing.T, a api) {
 		t.Errorf("GET /me = %q, want the member without the password hash", got)
 	}
 
-	a.expect(http.StatusNoContent, admin, "PATCH", "/users/"+memberEmail, `{"role":"member","projects":["billing"]}`)
+	a.expect(http.StatusNoContent, admin, "PATCH", "/users/"+memberEmail, `{"owner":false,"grants":[{"project":"billing","role":"writer"}]}`)
 	a.expect(http.StatusForbidden, member, "GET", "/featureflag/checkout/all", "")
 	a.expect(http.StatusNoContent, admin, "POST", "/users/"+memberEmail+"/require-password-change", "")
 	a.expect(http.StatusForbidden, member, "GET", "/featureflag/billing/all", "")
 
-	a.expect(http.StatusConflict, admin, "PATCH", "/users/"+adminEmail, `{"role":"member"}`)
+	a.expect(http.StatusConflict, admin, "PATCH", "/users/"+adminEmail, `{"owner":false,"grants":[]}`)
 	a.expect(http.StatusConflict, admin, "DELETE", "/users/"+adminEmail, "")
 	a.expect(http.StatusNoContent, admin, "DELETE", "/users/"+memberEmail, "")
 	if got := a.expect(http.StatusOK, admin, "GET", "/users", ""); strings.Contains(got, memberEmail) {
@@ -191,10 +211,10 @@ func testOperationalRoutes(t *testing.T, a api) {
 	a.expect(http.StatusOK, anonymous, "GET", "/ping", "")
 	a.expect(http.StatusOK, anonymous, "GET", "/ready", "")
 	a.expect(http.StatusUnauthorized, anonymous, "GET", "/metrics", "")
-	a.expect(http.StatusOK, token(serviceToken), "GET", "/metrics", "")
+	a.expect(http.StatusOK, a.login(adminEmail, tempPassword), "GET", "/metrics", "")
 
 	oversized := `{"flag_name":"` + strings.Repeat("a", maxBodyBytes) + `"}`
-	if response, _ := a.call(token(serviceToken), "PATCH", "/featureflag/checkout", oversized); response.StatusCode < 400 || response.StatusCode >= 500 {
+	if response, _ := a.call(a.admin(), "PATCH", "/featureflag/checkout", oversized); response.StatusCode < 400 || response.StatusCode >= 500 {
 		t.Errorf("oversized body = %d, want a client error", response.StatusCode)
 	}
 }
@@ -203,9 +223,10 @@ func TestRouter_ServesSDKs(t *testing.T) { onEveryBackend(t, testServesSDKs) }
 
 func testServesSDKs(t *testing.T, a api) {
 	const vipContent = `{"tags":["a",{"b":1}],"title":"Oi"}`
-	service := token(serviceToken)
+	owner := a.admin()
+	service := owner
 	id := flagID(t, a.expect(http.StatusOK, service, "PATCH", "/featureflag/checkout", `{"flag_name":"checkout_v2","active":true}`))
-	a.expect(http.StatusCreated, service, "PATCH", "/contenthub", `{"key":"banner","active":true,
+	a.expect(http.StatusCreated, owner, "PATCH", "/contenthub", `{"key":"banner","active":true,
 		"session_strategy":[{"session_id":"vip","response":`+vipContent+`},{"session_id":"default","response":"all"}],
 		"balancer_strategy":[{"weight":100,"response":"all"}]}`)
 
@@ -219,7 +240,7 @@ func testServesSDKs(t *testing.T, a api) {
 	eventually(t, "content loaded", func() bool { return contents.Content("banner", "vip").String() == vipContent })
 
 	a.expect(http.StatusNoContent, service, "DELETE", "/featureflag/checkout/checkout_v2", `{"id":"`+id+`","version":1}`)
-	a.expect(http.StatusOK, service, "DELETE", "/contenthub/banner", "")
+	a.expect(http.StatusOK, owner, "DELETE", "/contenthub/banner", "")
 
 	eventually(t, "deleted flag gone", func() bool { return !flags.GetFeatureFlag("checkout_v2").WithDefault(false) })
 	eventually(t, "deleted content gone", func() bool { _, err := contents.Content("banner").Err(); return err != nil })
@@ -230,7 +251,7 @@ func TestRouter_StaleFlagUpdateConflictsOnEveryBackend(t *testing.T) {
 }
 
 func testStaleFlagUpdateConflicts(t *testing.T, a api) {
-	service := token(serviceToken)
+	service := a.admin()
 	id := flagID(t, a.expect(http.StatusOK, service, "PATCH", "/featureflag/checkout", `{"flag_name":"checkout_v2","active":true}`))
 	a.expect(http.StatusOK, service, "PATCH", "/featureflag/checkout", `{"flag_name":"checkout_v2","active":false,"id":"`+id+`","version":1}`)
 	body := a.expect(http.StatusConflict, service, "PATCH", "/featureflag/checkout", `{"flag_name":"checkout_v2","active":true,"id":"`+id+`","version":1}`)
@@ -259,7 +280,7 @@ func TestRouter_DeletedFlagRejectsOldEditOnEveryBackend(t *testing.T) {
 
 func testDeletedFlagRejectsOldEdit(t *testing.T, a api) {
 	const create = `{"flag_name":"checkout_v2","active":true}`
-	service := token(serviceToken)
+	service := a.admin()
 	id := flagID(t, a.expect(http.StatusOK, service, "PATCH", "/featureflag/checkout", create))
 	oldEdit := `{"flag_name":"checkout_v2","active":false,"id":"` + id + `","version":1}`
 	oldDelete := `{"id":"` + id + `","version":1}`
@@ -285,7 +306,7 @@ func TestRouter_ConcurrentFlagUpdates(t *testing.T) {
 }
 
 func testConcurrentFlagUpdates(t *testing.T, a api) {
-	service := token(serviceToken)
+	service := a.admin()
 	id := flagID(t, a.expect(http.StatusOK, service, "PATCH", "/featureflag/checkout", `{"flag_name":"checkout_v2","active":true}`))
 
 	payloads := []string{
@@ -305,7 +326,7 @@ func testConcurrentFlagUpdates(t *testing.T, a api) {
 				errs[i] = err
 				return
 			}
-			request.Header.Set("Authorization", serviceToken)
+			service(request)
 			request.Header.Set("Content-Type", "application/json")
 			response, err := a.server.Client().Do(request)
 			if err != nil {
@@ -375,7 +396,7 @@ func TestRouter_ConcurrentFlagDeletes(t *testing.T) {
 }
 
 func testConcurrentFlagDeletes(t *testing.T, a api) {
-	service := token(serviceToken)
+	service := a.admin()
 	id := flagID(t, a.expect(http.StatusOK, service, "PATCH", "/featureflag/checkout", `{"flag_name":"checkout_v2","active":true}`))
 
 	statuses := make([]int, 2)
@@ -390,7 +411,7 @@ func testConcurrentFlagDeletes(t *testing.T, a api) {
 				errs[i] = err
 				return
 			}
-			request.Header.Set("Authorization", serviceToken)
+			service(request)
 			request.Header.Set("Content-Type", "application/json")
 			response, err := a.server.Client().Do(request)
 			if err != nil {
@@ -434,7 +455,7 @@ func TestRouter_ConcurrentFlagCreates(t *testing.T) {
 }
 
 func testConcurrentFlagCreates(t *testing.T, a api) {
-	service := token(serviceToken)
+	service := a.admin()
 	statuses := make([]int, 2)
 	errs := make([]error, 2)
 	var wg sync.WaitGroup
@@ -447,7 +468,7 @@ func testConcurrentFlagCreates(t *testing.T, a api) {
 				errs[i] = err
 				return
 			}
-			request.Header.Set("Authorization", serviceToken)
+			service(request)
 			response, err := a.server.Client().Do(request)
 			if err != nil {
 				errs[i] = err
@@ -495,7 +516,7 @@ func TestRouter_SaveFlagKeepsOmittedStrategy(t *testing.T) {
 }
 
 func testSaveFlagKeepsOmittedStrategy(t *testing.T, a api) {
-	service := token(serviceToken)
+	service := a.admin()
 	savedPercent := func() float64 {
 		t.Helper()
 		var flag struct {
@@ -526,7 +547,7 @@ func testRejectsPercentOutOfRange(t *testing.T, a api) {
 		"-1": http.StatusBadRequest, "100.1": http.StatusBadRequest,
 		"0": http.StatusOK, "100": http.StatusOK,
 	} {
-		a.expect(status, token(serviceToken), "PATCH", "/featureflag/checkout?force=true", `{"flag_name":"rollout","active":true,"strategy":{"percent":`+percent+`}}`)
+		a.expect(status, a.admin(), "PATCH", "/featureflag/checkout?force=true", `{"flag_name":"rollout","active":true,"strategy":{"percent":`+percent+`}}`)
 	}
 }
 
@@ -552,13 +573,14 @@ func testSaveContentReplacesExisting(t *testing.T, a api) {
 		Sessions               []struct{ Response string } `json:"session_strategy"`
 		Balancer               []struct{ Response string } `json:"balancer_strategy"`
 	}
+	owner := a.loginReplacingTempPassword(adminEmail)
 	save := func(value string, active string) content {
 		t.Helper()
-		a.expect(http.StatusCreated, token(serviceToken), "PATCH", "/contenthub", `{"key":"banner","value":"`+value+`","description":"`+value+`","active":`+active+`,
+		a.expect(http.StatusCreated, owner, "PATCH", "/contenthub", `{"key":"banner","value":"`+value+`","description":"`+value+`","active":`+active+`,
 			"session_strategy":[{"session_id":"default","response":"`+value+`"}],
 			"balancer_strategy":[{"weight":100,"response":"`+value+`"}]}`)
 		var saved content
-		decode(t, a.expect(http.StatusOK, token(serviceToken), "GET", "/contenthub/banner", ""), &saved)
+		decode(t, a.expect(http.StatusOK, owner, "GET", "/contenthub/banner", ""), &saved)
 		return saved
 	}
 
@@ -585,7 +607,7 @@ func testContentHubAccess(t *testing.T, a api) {
 	admin := a.loginReplacingTempPassword(adminEmail)
 	a.expect(http.StatusCreated, admin, "PATCH", "/contenthub", banner)
 
-	a.expect(http.StatusCreated, admin, "POST", "/users", `{"email":"`+memberEmail+`","password":"`+tempPassword+`"}`)
+	a.expect(http.StatusCreated, admin, "POST", "/users", `{"email":"`+memberEmail+`","password":"`+tempPassword+`","owner":false,"grants":[]}`)
 	member := a.loginReplacingTempPassword(memberEmail)
 	for _, path := range []string{"/contenthubs", "/contenthub/banner", "/contenthub/sdk/banner"} {
 		a.expect(http.StatusOK, member, "GET", path, "")

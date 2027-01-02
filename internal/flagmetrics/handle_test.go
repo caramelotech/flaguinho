@@ -94,9 +94,8 @@ func (c *logCapture) String() string {
 
 func metricsMux(store Store, logs *logCapture) http.Handler {
 	env.Override(env.Environment{
-		SecretKey:       "test-secret",
-		ServiceClientAT: "service-token",
-		SDKClientAT:     "sdk-token",
+		SecretKey:         "test-secret",
+		ProjectSDKSecrets: map[string]string{"checkout": "sdk-token"},
 	})
 	handler := NewHandler(store, fakeFlags{}, fakeChecker{allowed: map[string]bool{"checkout": true}})
 	mux := http.NewServeMux()
@@ -162,7 +161,7 @@ func TestMetricsStatusAndIngest(t *testing.T) {
 
 	t.Run("005-01 status with metrics on", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/featureflag/checkout/metrics/status", nil)
-		req.Header.Set("Authorization", "service-token")
+		req.Header.Set("Authorization", "sdk-token")
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 		if rec.Code != http.StatusOK {
@@ -306,7 +305,7 @@ func TestMetricsStatusAndIngest(t *testing.T) {
 
 	t.Run("005-16 invalid project", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/featureflag/Checkout/metrics/status", nil)
-		req.Header.Set("Authorization", "service-token")
+		req.Header.Set("Authorization", "sdk-token")
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 		if rec.Code != http.StatusBadRequest {
@@ -317,9 +316,8 @@ func TestMetricsStatusAndIngest(t *testing.T) {
 
 func withDeniedMember(next http.Handler) http.Handler {
 	env.Override(env.Environment{
-		SecretKey:       "test-secret",
-		ServiceClientAT: "service-token",
-		SDKClientAT:     "sdk-token",
+		SecretKey:         "test-secret",
+		ProjectSDKSecrets: map[string]string{"checkout": "sdk-token"},
 	})
 	handler := NewHandler(newMemoryStore(), fakeFlags{}, fakeChecker{allowed: map[string]bool{}})
 	mux := http.NewServeMux()

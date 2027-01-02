@@ -167,8 +167,7 @@ func bootCommand(t *testing.T, port string, extra map[string]string) *exec.Cmd {
 	cmd.Env = []string{
 		"FLAGUINHO_SPEC004_BOOT=1",
 		"SECRET_KEY=secret",
-		"SERVICE_CLIENT_AT=service",
-		"SDK_CLIENT_AT=sdk",
+		"PROJECT_SDK_SECRETS={}",
 		"PORT=" + port,
 		"REPOSITORY_TYPE=jsonfile",
 		"PATH=" + os.Getenv("PATH"),

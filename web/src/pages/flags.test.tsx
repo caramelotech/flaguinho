@@ -163,8 +163,15 @@ describe("projects e flags", () => {
     expect(api.calls.length).toBe(before);
   });
 
-  it("009-67 Member não cria project", async () => {
-    await loginAs("member@example.com", "/dashboard/projects/new");
+  it("009-67 Viewer não cria project", async () => {
+    api.users.push({
+      email: "iris@example.com",
+      password: "Str0ng!pass",
+      owner: false,
+      grants: [{ project: "checkout", role: "viewer" }],
+      must_change_password: false,
+    });
+    await loginAs("iris@example.com", "/dashboard/projects/new");
     expect(await screen.findByText("Só administradores acessam esta página.")).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Novo project" })).toBeNull();
   });

@@ -46,8 +46,11 @@ func (r *fakeRepository) Update(ctx context.Context, input Entity) error {
 	if !ok {
 		return errorutils.NewNotFoundError("user")
 	}
-	existing.Role = input.Role
-	existing.Projects = input.Projects
+	existing.Owner = input.Owner
+	existing.Grants = input.Grants
+	existing.Role = ""
+	existing.Projects = nil
+	existing.Legacy = false
 	r.byEmail[input.Email] = existing
 	return nil
 }
@@ -78,7 +81,7 @@ func TestService_Register(t *testing.T) {
 		repo := newFakeRepository()
 		svc := NewUserService(repo)
 
-		if err := svc.Register(context.Background(), "alice@example.com", "s3cret", RoleMember, []string{"checkout"}); err != nil {
+		if err := svc.Register(context.Background(), "alice@example.com", "s3cret", false, []Grant{{Project: "checkout", Role: GrantWriter}}); err != nil {
 			t.Fatalf("Register() unexpected error = %v", err)
 		}
 
@@ -89,8 +92,8 @@ func TestService_Register(t *testing.T) {
 		if stored.PasswordHash == "s3cret" || stored.PasswordHash == "" {
 			t.Errorf("PasswordHash = %q, want a bcrypt hash, not the plaintext password", stored.PasswordHash)
 		}
-		if stored.Role != RoleMember || len(stored.Projects) != 1 || stored.Projects[0] != "checkout" {
-			t.Errorf("Role/Projects = %q/%v, want member/[checkout]", stored.Role, stored.Projects)
+		if stored.Owner || len(stored.Grants) != 1 || stored.Grants[0].Project != "checkout" {
+			t.Errorf("Owner/Grants = %v/%v, want writer checkout", stored.Owner, stored.Grants)
 		}
 	})
 
@@ -98,11 +101,11 @@ func TestService_Register(t *testing.T) {
 		repo := newFakeRepository()
 		svc := NewUserService(repo)
 
-		if err := svc.Register(context.Background(), "alice@example.com", "s3cret", RoleMember, nil); err != nil {
+		if err := svc.Register(context.Background(), "alice@example.com", "s3cret", false, nil); err != nil {
 			t.Fatalf("first Register() unexpected error = %v", err)
 		}
 
-		err := svc.Register(context.Background(), "alice@example.com", "other-password", RoleMember, nil)
+		err := svc.Register(context.Background(), "alice@example.com", "other-password", false, nil)
 		if _, ok := err.(*errorutils.ConflictError); !ok {
 			t.Errorf("Register() error = %v, want *errorutils.ConflictError", err)
 		}
@@ -112,7 +115,7 @@ func TestService_Register(t *testing.T) {
 func TestService_Authenticate(t *testing.T) {
 	repo := newFakeRepository()
 	svc := NewUserService(repo)
-	if err := svc.Register(context.Background(), "alice@example.com", "s3cret", RoleMember, nil); err != nil {
+	if err := svc.Register(context.Background(), "alice@example.com", "s3cret", false, nil); err != nil {
 		t.Fatalf("Register() unexpected error = %v", err)
 	}
 
@@ -154,8 +157,8 @@ func TestService_Seed(t *testing.T) {
 	if stored.PasswordHash != precomputedHash {
 		t.Errorf("PasswordHash = %q, want %q (Seed must not re-hash)", stored.PasswordHash, precomputedHash)
 	}
-	if stored.Role != RoleAdmin {
-		t.Errorf("Role = %q, want %q (bootstrap user must be admin)", stored.Role, RoleAdmin)
+	if !stored.Owner {
+		t.Error("Owner = false, want true (bootstrap user must be owner)")
 	}
 }
 
@@ -170,7 +173,7 @@ func TestService_LegacyEmptyRole(t *testing.T) {
 	// Simula um registro legado, gravado direto no repositório (sem passar
 	// por Register, que já exige um role válido) — reproduz o dado real
 	// encontrado em produção antes desta correção.
-	repo.byEmail["legacy@example.com"] = Entity{Email: "legacy@example.com", PasswordHash: "hash"}
+	repo.byEmail["legacy@example.com"] = Entity{Email: "legacy@example.com", PasswordHash: "hash", Legacy: true}
 
 	isAdmin, err := svc.IsAdmin(context.Background(), "legacy@example.com")
 	if err != nil {
@@ -192,16 +195,16 @@ func TestService_LegacyEmptyRole(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetByEmail() unexpected error = %v", err)
 	}
-	if got.Role != RoleAdmin {
-		t.Errorf("GetByEmail().Role = %q, want %q", got.Role, RoleAdmin)
+	if !got.Owner {
+		t.Error("GetByEmail().Owner = false, want true")
 	}
 
 	users, err := svc.List(context.Background())
 	if err != nil {
 		t.Fatalf("List() unexpected error = %v", err)
 	}
-	if len(users) != 1 || users[0].Role != RoleAdmin {
-		t.Errorf("List() = %+v, want a single user normalized to role %q", users, RoleAdmin)
+	if len(users) != 1 || !users[0].Owner {
+		t.Errorf("List() = %+v, want a single owner", users)
 	}
 }
 
@@ -209,10 +212,10 @@ func TestService_HasProjectAccess(t *testing.T) {
 	repo := newFakeRepository()
 	svc := NewUserService(repo)
 
-	if err := svc.Register(context.Background(), "admin@example.com", "pw", RoleAdmin, nil); err != nil {
+	if err := svc.Register(context.Background(), "admin@example.com", "pw", true, nil); err != nil {
 		t.Fatalf("Register(admin) unexpected error = %v", err)
 	}
-	if err := svc.Register(context.Background(), "member@example.com", "pw", RoleMember, []string{"checkout"}); err != nil {
+	if err := svc.Register(context.Background(), "member@example.com", "pw", false, []Grant{{Project: "checkout", Role: GrantWriter}}); err != nil {
 		t.Fatalf("Register(member) unexpected error = %v", err)
 	}
 
@@ -248,7 +251,7 @@ func TestService_Register_MustChangePassword(t *testing.T) {
 	repo := newFakeRepository()
 	svc := NewUserService(repo)
 
-	if err := svc.Register(context.Background(), "alice@example.com", "s3cret", RoleMember, nil); err != nil {
+	if err := svc.Register(context.Background(), "alice@example.com", "s3cret", false, nil); err != nil {
 		t.Fatalf("Register() unexpected error = %v", err)
 	}
 
@@ -284,7 +287,7 @@ func TestService_ChangePassword(t *testing.T) {
 	t.Run("succeeds with the correct current password and a policy-compliant new one, clearing MustChangePassword", func(t *testing.T) {
 		repo := newFakeRepository()
 		svc := NewUserService(repo)
-		if err := svc.Register(context.Background(), "alice@example.com", "Temp0rary!", RoleMember, nil); err != nil {
+		if err := svc.Register(context.Background(), "alice@example.com", "Temp0rary!", false, nil); err != nil {
 			t.Fatalf("Register() unexpected error = %v", err)
 		}
 
@@ -307,7 +310,7 @@ func TestService_ChangePassword(t *testing.T) {
 	t.Run("rejects the wrong current password", func(t *testing.T) {
 		repo := newFakeRepository()
 		svc := NewUserService(repo)
-		if err := svc.Register(context.Background(), "alice@example.com", "Temp0rary!", RoleMember, nil); err != nil {
+		if err := svc.Register(context.Background(), "alice@example.com", "Temp0rary!", false, nil); err != nil {
 			t.Fatalf("Register() unexpected error = %v", err)
 		}
 
@@ -320,7 +323,7 @@ func TestService_ChangePassword(t *testing.T) {
 	t.Run("rejects a new password that fails the security policy", func(t *testing.T) {
 		repo := newFakeRepository()
 		svc := NewUserService(repo)
-		if err := svc.Register(context.Background(), "alice@example.com", "Temp0rary!", RoleMember, nil); err != nil {
+		if err := svc.Register(context.Background(), "alice@example.com", "Temp0rary!", false, nil); err != nil {
 			t.Fatalf("Register() unexpected error = %v", err)
 		}
 
@@ -333,7 +336,7 @@ func TestService_ChangePassword(t *testing.T) {
 	t.Run("rejects reusing the current password as the new one", func(t *testing.T) {
 		repo := newFakeRepository()
 		svc := NewUserService(repo)
-		if err := svc.Register(context.Background(), "alice@example.com", "Temp0rary!", RoleMember, nil); err != nil {
+		if err := svc.Register(context.Background(), "alice@example.com", "Temp0rary!", false, nil); err != nil {
 			t.Fatalf("Register() unexpected error = %v", err)
 		}
 
@@ -355,7 +358,7 @@ func TestService_RequirePasswordChange(t *testing.T) {
 
 	// Simulates a legacy record, written straight to the repository (as if
 	// migrated from before this field existed).
-	repo.byEmail["legacy@example.com"] = Entity{Email: "legacy@example.com", PasswordHash: "hash", Role: RoleMember}
+	repo.byEmail["legacy@example.com"] = Entity{Email: "legacy@example.com", PasswordHash: "hash", Role: RoleMember, Legacy: true}
 
 	if err := svc.RequirePasswordChange(context.Background(), "legacy@example.com"); err != nil {
 		t.Fatalf("RequirePasswordChange() unexpected error = %v", err)
@@ -410,11 +413,11 @@ func TestService_UpdateAccess(t *testing.T) {
 	repo := newFakeRepository()
 	svc := NewUserService(repo)
 
-	if err := svc.Register(context.Background(), "alice@example.com", "pw", RoleMember, []string{"checkout"}); err != nil {
+	if err := svc.Register(context.Background(), "alice@example.com", "pw", false, []Grant{{Project: "checkout", Role: GrantWriter}}); err != nil {
 		t.Fatalf("Register() unexpected error = %v", err)
 	}
 
-	if err := svc.UpdateAccess(context.Background(), "alice@example.com", RoleMember, []string{"checkout", "billing"}); err != nil {
+	if err := svc.UpdateAccess(context.Background(), "alice@example.com", false, []Grant{{Project: "checkout", Role: GrantWriter}, {Project: "billing", Role: GrantViewer}}); err != nil {
 		t.Fatalf("UpdateAccess() unexpected error = %v", err)
 	}
 
@@ -422,8 +425,8 @@ func TestService_UpdateAccess(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetByEmail() unexpected error = %v", err)
 	}
-	if len(stored.Projects) != 2 {
-		t.Errorf("Projects = %v, want 2 entries", stored.Projects)
+	if len(stored.Grants) != 2 {
+		t.Errorf("Grants = %v, want 2 entries", stored.Grants)
 	}
 	if stored.PasswordHash == "" {
 		t.Error("UpdateAccess() must not clear the existing password hash")

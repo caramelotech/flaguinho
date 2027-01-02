@@ -8,7 +8,12 @@ info:
 http:
   method: GET
   url: "{{baseUrl}}/featureflag/projects"
-  auth: inherit
+  auth:
+    type: none
+  headers:
+    - name: Cookie
+      value: "ff_session={{sessionToken}}"
+      description: "Sessão gravada por auth/Login"
 
 runtime:
   assertions:
@@ -29,18 +34,18 @@ settings:
 docs: |-
   # List Projects
 
-  Lista os projects que têm flags. Na sessão de um `member`, só os liberados para ele.
+  Lista os projects que têm flags. Quem não é owner vê só os projects do próprio grant.
 
   ## Autenticação
 
-  Herdada: token de serviço. Também aceita o cookie `ff_session`; nesse caso, `member` precisa ter acesso ao project e a senha inicial já trocada.
+  Cookie `ff_session`, com a senha inicial já trocada. O segredo do SDK recebe 401.
 
   ## Respostas
 
   | Status | Quando |
   | ------ | ------ |
   | 200 | Lista de nomes |
-  | 401 | Sem token de serviço nem sessão válida |
+  | 401 | Sem sessão válida |
   | 403 | Na sessão: troca de senha pendente |
 
   ## Efeitos colaterais

@@ -12,10 +12,10 @@ http:
     type: json
     data: |-
       {
-        "role": "member",
-        "projects": [
-          "checkout",
-          "billing"
+        "owner": false,
+        "grants": [
+          {"project": "checkout", "role": "writer"},
+          {"project": "billing", "role": "viewer"}
         ]
       }
 
@@ -37,11 +37,11 @@ settings:
 docs: |-
   # Update User Access
 
-  Substitui o papel e os projects de um usuário.
+  Substitui `owner` e `grants` de um usuário. O admin do project só altera grants dos projects que administra.
 
   ## Autenticação
 
-  Cookie `ff_session` de um usuário `admin` com a senha inicial já trocada. O token de serviço **não** é aceito.
+  Cookie `ff_session` de um owner, ou de um admin do project, com a senha inicial já trocada. O segredo de máquina **não** é aceito.
 
   ## Parâmetros de caminho
 
@@ -53,19 +53,19 @@ docs: |-
 
   | Campo | Tipo | Obrigatório | Regras |
   | ----- | ---- | ----------- | ------ |
-  | `role` | enum | sim | `member` ou `admin` |
-  | `projects` | string[] | não | Substitui a lista inteira; omitir o campo limpa os acessos |
+  | `owner` | boolean | sim | Só o owner altera este campo |
+  | `grants` | object[] | sim | Substitui os grants; `role` é `viewer`, `writer` ou `admin` |
 
   ## Respostas
 
   | Status | Quando |
   | ------ | ------ |
   | 204 | Atualizado |
-  | 400 | JSON inválido ou `role` desconhecido |
+  | 400 | JSON inválido ou grant inválido |
   | 401 | Sem sessão ou sessão inválida |
-  | 403 | Usuário não é admin, ou a troca de senha está pendente |
+  | 403 | Sem permissão para essa ação, ou a troca de senha está pendente |
   | 404 | Usuário não existe |
-  | 409 | Rebaixaria o último admin |
+  | 409 | `cannot remove the last remaining owner` |
 
   ## Efeitos colaterais
 

@@ -7,8 +7,8 @@ beforeEach(() => {
   api.users.push({
     email: "novo@example.com",
     password: "temporary",
-    role: "admin",
-    projects: [],
+    owner: true,
+    grants: [],
     must_change_password: true,
   });
 });

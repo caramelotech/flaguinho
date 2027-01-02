@@ -2,7 +2,7 @@ import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "re
 import { Link, NavLink, useLocation } from "react-router";
 import logo from "../../../site/assets/img/logo-dark.svg";
 import { useProjects } from "../projects";
-import { useMe } from "../session";
+import { accountLabel, managesUsers, useMe } from "../session";
 import { Icon } from "./Icon";
 import { LogoutButton } from "./LogoutButton";
 import { Signature } from "./Signature";
@@ -77,7 +77,7 @@ function Navigation({ onClose }: { onClose?(): void }) {
           <Icon name="projects" />
           Projects
         </NavLink>
-        {me.role === "admin" && (
+        {managesUsers(me) && (
           <NavLink className="nav-item" to="/users">
             <Icon name="users" />
             Usuários
@@ -91,7 +91,7 @@ function Navigation({ onClose }: { onClose?(): void }) {
             <span className="account__email" title={me.email}>
               {me.email}
             </span>
-            <span className="account__role">{me.role}</span>
+            <span className="account__role">{accountLabel(me)}</span>
           </div>
           <ThemeButton />
         </div>

@@ -102,8 +102,7 @@ jobs:
         run: |
           docker run -d --name flaguinho -p 3000:3000 \
             -e SECRET_KEY=secret \
-            -e SERVICE_CLIENT_AT=service \
-            -e SDK_CLIENT_AT=sdk \
+            -e PROJECT_SDK_SECRETS='{"checkout":"sdk-checkout"}' \
             -e ADMIN_USERS \
             flaguinho:ci
           curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://localhost:3000/ping

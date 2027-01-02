@@ -44,6 +44,9 @@ func run(environment *env.Environment) error {
 	if err := services.UserService.SeedFirstAdmins(ctx, environment.AdminUsers); err != nil {
 		return err
 	}
+	if err := services.UserService.MigrateLegacyUsers(ctx); err != nil {
+		return err
+	}
 
 	return serve(ctx, &http.Server{
 		Addr:              ":" + environment.Port,

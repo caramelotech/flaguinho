@@ -1,12 +1,17 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { hasStatus, isPasswordChangeRequired, request } from "./api";
 
-export type Role = "admin" | "member";
+export type GrantRole = "viewer" | "writer" | "admin";
+
+export type Grant = {
+  project: string;
+  role: GrantRole;
+};
 
 export type Me = {
   email: string;
-  role: Role;
-  projects: string[] | null;
+  owner: boolean;
+  grants: Grant[];
   must_change_password: boolean;
 };
 
@@ -39,6 +44,25 @@ export function useMe(): Me {
   const { session } = useSession();
   if (session.status !== "signed-in") throw new Error("useMe without a session");
   return session.me;
+}
+
+export function roleOn(me: Me, project: string): GrantRole | "" {
+  if (me.owner) return "admin";
+  return me.grants.find((grant) => grant.project === project)?.role ?? "";
+}
+
+export function canOpenProject(me: Me): boolean {
+  return me.owner || me.grants.some((grant) => grant.role === "writer" || grant.role === "admin");
+}
+
+export function managesUsers(me: Me): boolean {
+  return me.owner || me.grants.some((grant) => grant.role === "admin");
+}
+
+export function accountLabel(me: Me): string {
+  if (me.owner) return "owner";
+  if (me.grants.length === 0) return "sem project";
+  return me.grants.map((grant) => `${grant.project}:${grant.role}`).join(", ");
 }
 
 export function SessionProvider({ children }: { children: ReactNode }) {

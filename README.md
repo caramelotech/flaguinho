@@ -26,8 +26,7 @@ Para rodar sem clonar o projeto nem subir o MongoDB, use a [imagem do Docker Hub
 ```sh
 docker run -d --name flaguinho -p 3000:3000 \
   -e SECRET_KEY=secret \
-  -e SERVICE_CLIENT_AT=service \
-  -e SDK_CLIENT_AT=sdk \
+  -e PROJECT_SDK_SECRETS='{"checkout":"sdk-checkout"}' \
   -v flaguinho_data:/app/data \
   caramelotech/flaguinho:latest
 ```
@@ -38,9 +37,16 @@ Sem Docker, veja [como gerar o painel e rodar com Go](#rodar-sem-docker).
 
 **2. Crie uma flag** no project `checkout`
 
+A escrita de flag usa a sessão de login. No primeiro acesso, troque a senha antes:
+
 ```sh
-curl -X PATCH http://localhost:3000/featureflag/checkout \
-  -H "Authorization: service" \
+curl -c /tmp/flaguinho.jar -X POST http://localhost:3000/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"admin@example.com","password":"admin"}'
+curl -b /tmp/flaguinho.jar -X PATCH http://localhost:3000/me/password \
+  -H "Content-Type: application/json" \
+  -d '{"current_password":"admin","new_password":"Admin@123"}'
+curl -b /tmp/flaguinho.jar -X PATCH http://localhost:3000/featureflag/checkout \
   -H "Content-Type: application/json" \
   -d '{"flag_name": "checkout_v2", "active": true}'
 ```
@@ -53,7 +59,7 @@ go get github.com/caramelotech/flaguinho/sdk
 
 ```go
 ff := featureflag.NewFeatureFlagSDK("http://localhost:3000", "checkout").
-	WithToken("sdk")
+	WithToken("sdk-checkout")
 
 go ff.Listen(ctx) // busca as flags e as atualiza periodicamente
 
@@ -66,13 +72,12 @@ Exemplos completos em [`examples/`](examples/README.md).
 
 ## Configuração
 
-O `docker-compose.yml` já define tudo para desenvolvimento. Para rodar fora dele, copie `.env_example` para `.env`. **Em produção, troque os tokens e as senhas de exemplo.**
+O `docker-compose.yml` já define tudo para desenvolvimento. Para rodar fora dele, copie `.env_example` para `.env`. **Em produção, troque os segredos e as senhas de exemplo.**
 
 | Variável | Obrigatória | Descrição |
 | --- | --- | --- |
 | `SECRET_KEY` | Sim | Assina a sessão de login |
-| `SERVICE_CLIENT_AT` | Sim | Token que escreve e administra |
-| `SDK_CLIENT_AT` | Sim | Token só de leitura, usado pelo SDK |
+| `PROJECT_SDK_SECRETS` | Sim | JSON `project` → segredo do SDK, entre aspas simples no `.env`. Lê flag, lê Content Hub e grava métrica. `{}` é válido |
 | `REPOSITORY_TYPE` | Não | `jsonfile` (padrão) ou `mongodb` |
 | `MONGODB_URI`, `MONGODB_NAME` | Com `mongodb` | Conexão e nome do banco |
 | `ADMIN_USERS` | Não | Primeiro admin do painel, no formato `email:hash-bcrypt` |
@@ -115,7 +120,9 @@ Coloque a linha gerada no arquivo `.env`, na raiz do projeto, entre aspas simple
 ADMIN_USERS='admin@example.com:$2y$10$...'
 ```
 
-O servidor cria esse admin só quando ainda não há nenhum usuário, e pede a troca da senha no primeiro login.
+O servidor cria esse owner só quando ainda não há nenhum usuário, e pede a troca da senha no primeiro login. Na subida, conta `admin` ou `member` antiga vira `owner` ou `writer`. `make seed` repete essa migração.
+
+Para integrar o SDK, `make sdk-key` pergunta o username, que é o nome do project, gera o password e mostra a linha de `PROJECT_SDK_SECRETS` para colar no `.env`. Se essa variável já tiver outros projects, acrescente o par novo ao JSON.
 
 **3. Inicie o servidor**
 
@@ -128,7 +135,7 @@ O painel abre em `http://localhost:3000/dashboard`. O `make run` lê o `.env` e,
 Para usar o Go direto, passe as variáveis no comando, porque o servidor não lê o `.env` sozinho. Inclua `ADMIN_USERS` se ainda não houver um admin:
 
 ```sh
-SECRET_KEY=secret SERVICE_CLIENT_AT=service SDK_CLIENT_AT=sdk go run ./cmd/flaguinho
+SECRET_KEY=secret PROJECT_SDK_SECRETS='{"checkout":"sdk-checkout"}' go run ./cmd/flaguinho
 ```
 
 **Mudou algo em `web/`?** Rode `make web` de novo e reinicie o servidor, que continua com o painel de quando foi compilado. Para ver as mudanças na hora, deixe o servidor rodando e use `make web-dev` em outro terminal. O endereço aparece na saída do comando.

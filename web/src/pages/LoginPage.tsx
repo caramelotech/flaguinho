@@ -1,5 +1,6 @@
 import { type FormEvent, useState } from "react";
 import { hasStatus, request } from "../api";
+import { PasswordField } from "../components/PasswordField";
 import { type Session, type SignOutReason, useSession } from "../session";
 
 const LOGIN_FAILED = "Não foi possível entrar. Tente de novo.";
@@ -43,16 +44,7 @@ export function LoginPage() {
           Email
           <input type="email" required value={email} autoComplete="username" onChange={(event) => setEmail(event.target.value)} />
         </label>
-        <label className="field">
-          Senha
-          <input
-            type="password"
-            required
-            value={password}
-            autoComplete="current-password"
-            onChange={(event) => setPassword(event.target.value)}
-          />
-        </label>
+        <PasswordField label="Senha" value={password} autoComplete="current-password" required onChange={setPassword} />
         {error && (
           <p className="alert" role="alert">
             {error}

@@ -37,7 +37,7 @@ docs: |-
 
   ## Autenticação
 
-  Token de SDK. Também aceita o token de serviço ou o cookie `ff_session`; nesse caso, `member` precisa ter acesso ao project e a senha inicial já trocada.
+  Segredo de `PROJECT_SDK_SECRETS` do project ou login com leitura.
 
   ## Parâmetros de caminho
 

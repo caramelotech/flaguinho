@@ -20,7 +20,7 @@ import {
   sessionsOf,
   toWriteStrategy,
 } from "../flags";
-import { useSession } from "../session";
+import { roleOn, useMe, useSession } from "../session";
 
 type FlagContext = { project: string; flag: Flag };
 
@@ -32,6 +32,10 @@ export function FlagPage() {
 
 function FlagDetails({ project, name }: { project: string; name: string }) {
   const { call } = useSession();
+  const me = useMe();
+  const role = roleOn(me, project);
+  const canToggle = role === "writer" || role === "admin";
+  const canEdit = role === "admin";
   const navigate = useNavigate();
   // undefined enquanto carrega, null quando a flag não existe.
   const [flag, setFlag] = useState<Flag | null>();
@@ -85,7 +89,10 @@ function FlagDetails({ project, name }: { project: string; name: string }) {
 
   async function toggle({ id, version, flag_name, active, strategy }: Flag) {
     await write(async () => {
-      const input = { id, version, flag_name, active: !active, strategy: toWriteStrategy(strategy) };
+      const input =
+        role === "writer"
+          ? { id, version, flag_name, active: !active }
+          : { id, version, flag_name, active: !active, strategy: toWriteStrategy(strategy) };
       await call("PATCH", flagsPath(project), input);
       await refresh();
     });
@@ -129,32 +136,38 @@ function FlagDetails({ project, name }: { project: string; name: string }) {
       >
         {flag && (
           <>
-            <button
-              className="switch"
-              type="button"
-              role="switch"
-              aria-checked={flag.active}
-              aria-label={flag.flag_name}
-              disabled={busy}
-              onClick={() => void toggle(flag)}
-            >
-              <span className="switch__track" aria-hidden="true" />
-              {flag.active ? "Ligada" : "Desligada"}
-            </button>
-            <button
-              className="btn btn--ghost"
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                setNotice(null);
-                setEditing(flag);
-              }}
-            >
-              Editar
-            </button>
-            <button className="btn btn--quiet btn--danger" type="button" disabled={busy} onClick={() => setDeleting(flag)}>
-              Apagar
-            </button>
+            {canToggle && (
+              <button
+                className="switch"
+                type="button"
+                role="switch"
+                aria-checked={flag.active}
+                aria-label={flag.flag_name}
+                disabled={busy}
+                onClick={() => void toggle(flag)}
+              >
+                <span className="switch__track" aria-hidden="true" />
+                {flag.active ? "Ligada" : "Desligada"}
+              </button>
+            )}
+            {canEdit && (
+              <button
+                className="btn btn--ghost"
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setNotice(null);
+                  setEditing(flag);
+                }}
+              >
+                Editar
+              </button>
+            )}
+            {canEdit && (
+              <button className="btn btn--quiet btn--danger" type="button" disabled={busy} onClick={() => setDeleting(flag)}>
+                Apagar
+              </button>
+            )}
           </>
         )}
       </PageHead>

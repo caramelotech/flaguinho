@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router";
 import { App } from "../App";
@@ -12,6 +12,8 @@ function CurrentPath() {
 }
 
 export function open(path: string) {
+  // Um teste pode abrir outra tela sem desmontar a anterior.
+  cleanup();
   api.install();
   return {
     user: userEvent.setup(),

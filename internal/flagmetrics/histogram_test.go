@@ -59,9 +59,8 @@ func (s fakeHistogramStore) Ready(ctx context.Context) error {
 
 func histogramMux(store Store, flags featureflag.Adapter, allowed map[string]bool) http.Handler {
 	env.Override(env.Environment{
-		SecretKey:       "test-secret",
-		ServiceClientAT: "service-token",
-		SDKClientAT:     "sdk-token",
+		SecretKey:         "test-secret",
+		ProjectSDKSecrets: map[string]string{"checkout": "sdk-token"},
 	})
 	handler := NewHandler(store, flags, fakeChecker{allowed: allowed})
 	mux := http.NewServeMux()
@@ -71,8 +70,20 @@ func histogramMux(store Store, flags featureflag.Adapter, allowed map[string]boo
 	return mux
 }
 
+func readerCookie() *http.Cookie {
+	value, err := authutils.CreateToken(map[string]string{"email": "reader@example.com"})
+	if err != nil {
+		panic(err)
+	}
+	return &http.Cookie{Name: middlewares.SessionCookieName, Value: value}
+}
+
 func getHistogram(handler http.Handler, path, token string, cookie *http.Cookie) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(http.MethodGet, path, nil)
+	if token == "service-token" {
+		cookie = readerCookie()
+		token = ""
+	}
 	if token != "" {
 		req.Header.Set("Authorization", token)
 	}

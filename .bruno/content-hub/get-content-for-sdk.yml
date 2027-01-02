@@ -37,7 +37,7 @@ docs: |-
 
   ## Autenticação
 
-  Token de SDK. Também aceita o token de serviço ou o cookie `ff_session`, com a senha inicial já trocada.
+  Qualquer segredo de `PROJECT_SDK_SECRETS` ou o cookie `ff_session`, com a senha inicial já trocada.
 
   ## Parâmetros de caminho
 

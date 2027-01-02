@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/caramelotech/flaguinho/internal/ctxutils"
 	"github.com/caramelotech/flaguinho/internal/errorutils"
 	"github.com/caramelotech/flaguinho/internal/middlewares"
 )
@@ -28,11 +29,11 @@ func NewContenthubHandler(service *Service, checker UserChecker) *ContenthubHand
 	handler.service = service
 	handler.checker = checker
 	handler.routes = map[string]func(w http.ResponseWriter, r *http.Request){
-		fmt.Sprintf("PATCH %s", contenthubRouterPrefix):         middlewares.RequireServiceOrLogin(handler.requirePasswordChanged(handler.requireAdmin(handler.patchContenthub))),
-		fmt.Sprintf("DELETE %s/{key}", contenthubRouterPrefix):  middlewares.RequireServiceOrLogin(handler.requirePasswordChanged(handler.requireAdmin(handler.deleteContenthub))),
-		fmt.Sprintf("GET %ss", contenthubRouterPrefix):          middlewares.RequireReaderOrLogin(handler.requirePasswordChanged(handler.getAllContenthub)),
-		fmt.Sprintf("GET %s/{key}", contenthubRouterPrefix):     middlewares.RequireServiceOrLogin(handler.requirePasswordChanged(handler.getContentHub)),
-		fmt.Sprintf("GET %s/sdk/{key}", contenthubRouterPrefix): middlewares.RequireReaderOrLogin(handler.requirePasswordChanged(handler.getContentHubBySDK)),
+		fmt.Sprintf("PATCH %s", contenthubRouterPrefix):         middlewares.RequireLogin(handler.requirePasswordChanged(handler.requireOwner(handler.patchContenthub))),
+		fmt.Sprintf("DELETE %s/{key}", contenthubRouterPrefix):  middlewares.RequireLogin(handler.requirePasswordChanged(handler.requireOwner(handler.deleteContenthub))),
+		fmt.Sprintf("GET %ss", contenthubRouterPrefix):          middlewares.RequireContentHubReader(handler.requirePasswordChanged(handler.getAllContenthub)),
+		fmt.Sprintf("GET %s/{key}", contenthubRouterPrefix):     middlewares.RequireLogin(handler.requirePasswordChanged(handler.getContentHub)),
+		fmt.Sprintf("GET %s/sdk/{key}", contenthubRouterPrefix): middlewares.RequireContentHubReader(handler.requirePasswordChanged(handler.getContentHubBySDK)),
 	}
 
 	return handler
@@ -42,8 +43,21 @@ func (h ContenthubHandler) GetRoutes() map[string]func(w http.ResponseWriter, r 
 	return h.routes
 }
 
-func (h ContenthubHandler) requireAdmin(inner http.HandlerFunc) http.HandlerFunc {
-	return middlewares.RequireAdmin(h.checker.IsAdmin, inner)
+func (h ContenthubHandler) requireOwner(inner http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		email, _ := ctxutils.GetValueCtx(r.Context(), ctxutils.EMAIL_KEY).(string)
+		owner, err := h.checker.IsAdmin(r.Context(), email)
+		if err != nil {
+			errorutils.WriteHTTP(w, r, err)
+			return
+		}
+		if !owner {
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte("no permission for this action"))
+			return
+		}
+		inner(w, r)
+	}
 }
 
 func (h ContenthubHandler) requirePasswordChanged(inner http.HandlerFunc) http.HandlerFunc {

@@ -19,7 +19,7 @@ import {
   sortFlags,
 } from "../flags";
 import { useProjects } from "../projects";
-import { useSession } from "../session";
+import { roleOn, useMe, useSession } from "../session";
 
 const CRUMBS = [{ to: "/projects", label: "Projects" }];
 
@@ -43,6 +43,8 @@ type StateFilter = "all" | "on" | "off";
 
 function ProjectFlags({ project }: { project: string }) {
   const { call } = useSession();
+  const me = useMe();
+  const canCreate = roleOn(me, project) !== "" && roleOn(me, project) !== "viewer";
   const { reload: reloadProjects } = useProjects();
   const [flags, setFlags] = useState<Flag[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -79,7 +81,7 @@ function ProjectFlags({ project }: { project: string }) {
   return (
     <>
       <PageHead title={project} mono crumbs={CRUMBS}>
-        {flags && (
+        {flags && canCreate && (
           <button className="btn btn--primary" type="button" onClick={() => setCreating(true)}>
             <Icon name="plus" />
             Nova flag

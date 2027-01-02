@@ -7,12 +7,9 @@ variables:
   - name: exampleUrl
     value: "http://localhost:8080"
     description: "URL do exemplo de feature flag (make ex)"
-  - name: serviceToken
-    value: "service"
-    description: "Token de serviço de desenvolvimento (SERVICE_CLIENT_AT)"
   - name: sdkToken
-    value: "sdk"
-    description: "Token de SDK de desenvolvimento (SDK_CLIENT_AT)"
+    value: "sdk-checkout"
+    description: "Segredo de leitura de checkout (PROJECT_SDK_SECRETS)"
   - name: userEmail
     value: "admin@example.com"
     description: "Admin criado pelo docker-compose (ADMIN_USERS)"

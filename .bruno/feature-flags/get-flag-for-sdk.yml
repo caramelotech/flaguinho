@@ -42,7 +42,7 @@ docs: |-
 
   ## Autenticação
 
-  Só token de SDK; o de serviço recebe 403.
+  Só o segredo de `PROJECT_SDK_SECRETS` daquele project.
 
   ## Parâmetros de caminho
 
@@ -68,7 +68,7 @@ docs: |-
   | 200 | `{"status": true, "version": 1}` ou `{"status": false, "version": 1}` |
   | 400 | `project` inválido |
   | 401 | Sem o header `Authorization` |
-  | 403 | Token desconhecido ou token de serviço |
+  | 401 | Segredo ausente, de outro project ou de escrita |
   | 404 | Flag não existe no project |
 
   ## Efeitos colaterais

@@ -1,13 +1,13 @@
 package user
 
 type CreateUserDto struct {
-	Email    string   `json:"email"`
-	Password string   `json:"password"`
-	Role     string   `json:"role"`
-	Projects []string `json:"projects"`
+	Email    string  `json:"email"`
+	Password string  `json:"password"`
+	Owner    bool    `json:"owner"`
+	Grants   []Grant `json:"grants"`
 }
 
 type UpdateAccessDto struct {
-	Role     string   `json:"role"`
-	Projects []string `json:"projects"`
+	Owner  bool    `json:"owner"`
+	Grants []Grant `json:"grants"`
 }

@@ -32,7 +32,7 @@ docs: |-
 
   ## Autenticação
 
-  Cookie `ff_session` de um usuário `admin` com a senha inicial já trocada. O token de serviço **não** é aceito.
+  Cookie `ff_session` de um owner ou de um admin de project, com a senha inicial já trocada. O admin vê só quem tem grant nos projects dele.
 
   ## Respostas
 
@@ -40,7 +40,7 @@ docs: |-
   | ------ | ------ |
   | 200 | Lista de usuários |
   | 401 | Sem sessão ou sessão inválida |
-  | 403 | Usuário não é admin, ou a troca de senha está pendente |
+  | 403 | Sem permissão para essa ação, ou a troca de senha está pendente |
 
   ## Efeitos colaterais
 

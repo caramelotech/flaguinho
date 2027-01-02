@@ -30,34 +30,51 @@ type record struct {
 	ID                 uuid.UUID `json:"id"`
 	Email              string    `json:"email"`
 	PasswordHash       string    `json:"password_hash"`
-	Role               string    `json:"role"`
-	Projects           []string  `json:"projects"`
+	Owner              *bool     `json:"owner,omitempty"`
+	Grants             []Grant   `json:"grants,omitempty"`
+	Role               string    `json:"role,omitempty"`
+	Projects           []string  `json:"projects,omitempty"`
 	CreatedAt          time.Time `json:"created_at"`
 	MustChangePassword bool      `json:"must_change_password"`
 }
 
 func toRecord(e Entity) record {
+	owner := e.Owner
+	grants := e.Grants
+	if grants == nil {
+		grants = []Grant{}
+	}
 	return record{
 		ID:                 e.ID,
 		Email:              e.Email,
 		PasswordHash:       e.PasswordHash,
-		Role:               e.Role,
-		Projects:           e.Projects,
+		Owner:              &owner,
+		Grants:             grants,
 		CreatedAt:          e.CreatedAt,
 		MustChangePassword: e.MustChangePassword,
 	}
 }
 
 func (r record) toEntity() Entity {
-	return Entity{
+	entity := Entity{
 		ID:                 r.ID,
 		Email:              r.Email,
 		PasswordHash:       r.PasswordHash,
 		Role:               r.Role,
 		Projects:           r.Projects,
+		Grants:             r.Grants,
 		CreatedAt:          r.CreatedAt,
 		MustChangePassword: r.MustChangePassword,
 	}
+	if r.Owner == nil {
+		entity.Legacy = true
+		return entity
+	}
+	entity.Owner = *r.Owner
+	if entity.Grants == nil {
+		entity.Grants = []Grant{}
+	}
+	return entity
 }
 
 type userStore map[string]record // email -> record
@@ -142,9 +159,13 @@ func (r *Repository) Update(ctx context.Context, input Entity) error {
 		return errorutils.NewNotFoundError("user")
 	}
 
-	existing.Role = input.Role
-	existing.Projects = input.Projects
-	store[input.Email] = existing
+	updated := toRecord(input)
+	updated.ID = existing.ID
+	updated.Email = existing.Email
+	updated.PasswordHash = existing.PasswordHash
+	updated.CreatedAt = existing.CreatedAt
+	updated.MustChangePassword = existing.MustChangePassword
+	store[input.Email] = updated
 
 	return r.writeStore(store)
 }

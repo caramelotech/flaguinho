@@ -1,57 +1,68 @@
 import { type FormEvent, useState } from "react";
 import { mergeProjects } from "../flags";
-import type { Role } from "../session";
+import type { Grant, GrantRole, Me } from "../session";
 import { Dialog } from "./Dialog";
+import { PasswordField } from "./PasswordField";
 
 export type User = {
   email: string;
-  role: Role;
-  projects: string[] | null;
+  owner: boolean;
+  grants: Grant[];
   must_change_password: boolean;
 };
 
 export type UserInput = {
   email: string;
   password: string;
-  role: Role;
-  projects: string[];
+  owner: boolean;
+  grants: Grant[];
 };
 
 type UserFormProps = {
-  /** Usuário lido da API. Sem ele, o formulário cria um usuário. */
   user?: User;
-  /** Projects que já têm flag. */
   projects: string[];
-  /** Devolve o texto do erro, ou null quando salvou. */
+  caller: Me;
   onSave(input: UserInput): Promise<string | null>;
   onClose(): void;
 };
 
-export function UserForm({ user, projects, onSave, onClose }: UserFormProps) {
+const ROLES: GrantRole[] = ["viewer", "writer", "admin"];
+
+export function UserForm({ user, projects, caller, onSave, onClose }: UserFormProps) {
+  const adminProjects = caller.owner ? null : caller.grants.filter((grant) => grant.role === "admin").map((grant) => grant.project);
   const [email, setEmail] = useState(user?.email ?? "");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState<Role>(user?.role ?? "member");
-  const [selected, setSelected] = useState<string[]>(user?.projects ?? []);
+  const [owner, setOwner] = useState(user?.owner ?? false);
+  const [grants, setGrants] = useState<Grant[]>(user?.grants ?? []);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const choices = mergeProjects(projects, user?.grants.map((grant) => grant.project), adminProjects ?? []);
+  const visible = adminProjects ? choices.filter((project) => adminProjects.includes(project)) : choices;
+  const roles = caller.owner ? ROLES : (["viewer", "writer"] as GrantRole[]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     setError(null);
     setSending(true);
+    const kept = caller.owner || !user ? [] : user.grants.filter((grant) => !adminProjects?.includes(grant.project));
     const failure = await onSave({
       email: email.trim(),
       password,
-      role,
-      // Admin acessa todos os projects, então a lista não se aplica.
-      projects: role === "admin" ? [] : mergeProjects(selected),
+      owner: caller.owner && owner,
+      grants: caller.owner && owner ? [] : [...kept, ...grants.filter((grant) => !adminProjects || adminProjects.includes(grant.project))],
     });
     setSending(false);
     setError(failure);
   }
 
   function toggleProject(project: string, checked: boolean) {
-    setSelected((current) => (checked ? [...current, project] : current.filter((item) => item !== project)));
+    setGrants((current) =>
+      checked ? [...current.filter((grant) => grant.project !== project), { project, role: "writer" }] : current.filter((grant) => grant.project !== project),
+    );
+  }
+
+  function setRole(project: string, role: GrantRole) {
+    setGrants((current) => current.map((grant) => (grant.project === project ? { ...grant, role } : grant)));
   }
 
   return (
@@ -63,30 +74,54 @@ export function UserForm({ user, projects, onSave, onClose }: UserFormProps) {
               Email
               <input type="email" required value={email} autoComplete="off" onChange={(event) => setEmail(event.target.value)} />
             </label>
-            <label className="field">
-              Senha temporária
-              <input
-                type="password"
-                required
-                value={password}
-                autoComplete="new-password"
-                onChange={(event) => setPassword(event.target.value)}
-              />
-            </label>
+            <PasswordField
+              label="Senha temporária"
+              value={password}
+              autoComplete="new-password"
+              required
+              onChange={setPassword}
+            />
             <p className="help">A pessoa troca esta senha no primeiro acesso.</p>
           </>
         )}
-        <label className="field">
-          Papel
-          <select value={role} onChange={(event) => setRole(event.target.value as Role)}>
-            <option value="member">member</option>
-            <option value="admin">admin</option>
-          </select>
-        </label>
-        {role === "admin" ? (
-          <p className="help">Admin acessa todos os projects e gerencia os usuários.</p>
-        ) : (
-          <ProjectChoices projects={mergeProjects(projects, user?.projects)} selected={selected} onToggle={toggleProject} />
+        {caller.owner && (
+          <div className="owner-choice">
+            <label className="check">
+              <input type="checkbox" checked={owner} onChange={(event) => setOwner(event.target.checked)} />
+              Owner
+            </label>
+            <p className="help">Owner acessa todos os projects e gerencia as contas.</p>
+          </div>
+        )}
+        {!(owner && caller.owner) && (
+          <fieldset className="choices">
+            <legend>Acesso por project</legend>
+            {visible.length === 0 && <p className="help">Ainda não há projects. Eles surgem quando a primeira flag é criada.</p>}
+            {visible.map((project) => {
+              const grant = grants.find((item) => item.project === project);
+              return (
+                <div className="grant" key={project}>
+                  <label className="check">
+                    <input type="checkbox" checked={Boolean(grant)} onChange={(event) => toggleProject(project, event.target.checked)} />
+                    <span className="mono">{project}</span>
+                  </label>
+                  {grant && (
+                    <select
+                      aria-label={`Papel em ${project}`}
+                      value={grant.role}
+                      onChange={(event) => setRole(project, event.target.value as GrantRole)}
+                    >
+                      {roles.map((role) => (
+                        <option key={role} value={role}>
+                          {role}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              );
+            })}
+          </fieldset>
         )}
         {error && (
           <p className="alert" role="alert">
@@ -103,30 +138,5 @@ export function UserForm({ user, projects, onSave, onClose }: UserFormProps) {
         </div>
       </form>
     </Dialog>
-  );
-}
-
-type ProjectChoicesProps = {
-  projects: string[];
-  selected: string[];
-  onToggle(project: string, checked: boolean): void;
-};
-
-function ProjectChoices({ projects, selected, onToggle }: ProjectChoicesProps) {
-  return (
-    <fieldset className="choices">
-      <legend>Projects liberados</legend>
-      {projects.length === 0 && <p className="help">Ainda não há projects. Eles surgem quando a primeira flag é criada.</p>}
-      {projects.map((project) => (
-        <label className="check mono" key={project}>
-          <input
-            type="checkbox"
-            checked={selected.includes(project)}
-            onChange={(event) => onToggle(project, event.target.checked)}
-          />
-          {project}
-        </label>
-      ))}
-    </fieldset>
   );
 }

@@ -4,11 +4,16 @@ Aplicações mínimas que usam os SDKs. Antes, suba o servidor na raiz do projet
 
 ## Feature flag
 
-Crie a flag, liberada para 50% dos usuários:
+Crie a flag, liberada para 50% dos usuários. A escrita usa a sessão de login. No primeiro acesso, troque a senha antes:
 
 ```sh
-curl -X PATCH http://localhost:3000/featureflag/checkout \
-  -H "Authorization: service" \
+curl -c /tmp/flaguinho.jar -X POST http://localhost:3000/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"admin@example.com","password":"admin"}'
+curl -b /tmp/flaguinho.jar -X PATCH http://localhost:3000/me/password \
+  -H "Content-Type: application/json" \
+  -d '{"current_password":"admin","new_password":"Admin@123"}'
+curl -b /tmp/flaguinho.jar -X PATCH http://localhost:3000/featureflag/checkout \
   -H "Content-Type: application/json" \
   -d '{"flag_name": "checkout_v2", "active": true, "strategy": {"percent": 50}}'
 ```
@@ -26,11 +31,16 @@ O SDK confirma se as métricas de leitura estão ativas e, nesse caso, envia o l
 
 ## Content Hub
 
-Crie o conteúdo:
+A escrita do Content Hub exige a sessão de um owner. No primeiro acesso, troque a senha antes:
 
 ```sh
-curl -X PATCH http://localhost:3000/contenthub \
-  -H "Authorization: service" \
+curl -c /tmp/flaguinho.jar -X POST http://localhost:3000/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"admin@example.com","password":"admin"}'
+curl -b /tmp/flaguinho.jar -X PATCH http://localhost:3000/me/password \
+  -H "Content-Type: application/json" \
+  -d '{"current_password":"admin","new_password":"Admin@123"}'
+curl -b /tmp/flaguinho.jar -X PATCH http://localhost:3000/contenthub \
   -H "Content-Type: application/json" \
   --data-binary @examples/contenthub/homepage_banner.json
 ```

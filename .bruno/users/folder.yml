@@ -24,6 +24,6 @@ docs: |-
 
   ## Regras do recurso
 
-  - Só `admin` com a senha inicial já trocada. Rode `auth/Login` e, no primeiro acesso, `auth/Change Password`.
-  - `admin` acessa todos os projects; `member` só os listados em `projects`.
-  - O sistema nunca fica sem admin: remover ou rebaixar o último responde 409.
+  - Owner e admin de project, com a senha inicial já trocada. Rode `auth/Login` e, no primeiro acesso, `auth/Change Password`.
+  - A conta tem `owner` e `grants`. O papel é `viewer`, `writer` ou `admin` em cada project.
+  - O sistema nunca fica sem owner: apagar ou rebaixar o último responde 409 `cannot remove the last remaining owner`.

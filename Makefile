@@ -3,7 +3,7 @@
 # Carrega variáveis do .env (se existir) para os targets que sobem a aplicação.
 ENV_FILE ?= .env
 
-.PHONY: help run ex web web-dev web-test build test tidy fmt vulncheck ci infra-up infra-down docker-up docker-down logs
+.PHONY: help run seed sdk-key ex web web-dev web-test build test tidy fmt vulncheck ci infra-up infra-down docker-up docker-down logs
 
 help: ## Lista os comandos disponíveis
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -12,11 +12,36 @@ help: ## Lista os comandos disponíveis
 run: ## Inicia a aplicação (carrega .env e sobe o server em :3000)
 	@set -a; \
 	export SECRET_KEY=$${SECRET_KEY:-secret}; \
-	export SERVICE_CLIENT_AT=$${SERVICE_CLIENT_AT:-service}; \
-	export SDK_CLIENT_AT=$${SDK_CLIENT_AT:-sdk}; \
+	export PROJECT_SDK_SECRETS="$${PROJECT_SDK_SECRETS:-{}}"; \
 	[ -f $(ENV_FILE) ] && . ./$(ENV_FILE); \
 	set +a; \
 	go run ./cmd/flaguinho
+
+sdk-key: ## Pede o username e gera a senha do SDK para colar no .env
+	@printf "Username: "; \
+	read -r username; \
+	if ! printf '%s' "$$username" | grep -Eq '^[a-z0-9][a-z0-9-]{0,63}$$'; then \
+		echo "Username inválido. Use o nome do project: letras minúsculas, números e hífen, até 64 caracteres."; \
+		exit 1; \
+	fi; \
+	password=$$(openssl rand -base64 32 | tr -d '\n'); \
+	echo; \
+	echo "Password:"; \
+	echo "$$password"; \
+	echo; \
+	echo "Cole no .env:"; \
+	echo "PROJECT_SDK_SECRETS='{\"$$username\":\"$$password\"}'"; \
+	echo; \
+	echo "Se PROJECT_SDK_SECRETS já tiver outros projects, acrescente este par ao JSON atual."; \
+	echo "No SDK, passe o password em WithToken."
+
+seed: ## Regrava contas admin/member no formato owner e grants
+	@set -a; \
+	export SECRET_KEY=$${SECRET_KEY:-secret}; \
+	export PROJECT_SDK_SECRETS="$${PROJECT_SDK_SECRETS:-{}}"; \
+	[ -f $(ENV_FILE) ] && . ./$(ENV_FILE); \
+	set +a; \
+	go run ./cmd/flaguinho-seed
 
 ex: ## Roda o exemplo de feature flag em :8080 (a API precisa estar em :3000)
 	go run ./examples/featureflag
